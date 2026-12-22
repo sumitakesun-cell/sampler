@@ -108,6 +108,9 @@
   .rdel:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
   .radd { margin-top: 8px; }
   .rrow select { width: 100%; min-width: 0; }
+  .rrow .rhead { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .rrow .rvol { width: 100%; height: 14px; margin: 0; accent-color: var(--c); }
+  .rhythm #rVolV { min-width: 3.2em; color: var(--text); font-variant-numeric: tabular-nums; }
   .rcell { height: 30px; border-radius: 5px; background: var(--card2); border: 1px solid var(--line); padding: 0; cursor: pointer; }
   .rcell.beat { background: #2e3240; } /* 拍の頭（1・5・9・13マス目）を少し明るく */
   .rcell.on { background: var(--c, var(--ok)); border-color: var(--c, var(--ok)); }
@@ -116,7 +119,9 @@
   .rhint { font-size: 12px; color: var(--sub); margin: 8px 0 0; }
   @media (max-width: 700px) {
     .rrow { grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 2px; }
-    .rrow select { grid-column: 1 / 15; }
+    .rrow .rhead { grid-column: 1 / 15; flex-direction: row; align-items: center; gap: 6px; }
+    .rrow .rhead select { flex: 1; }
+    .rrow .rvol { width: 84px; flex: none; }
     .rrow .rdel { grid-column: 15 / 17; grid-row: 1; height: 32px; }
     .rcell { height: 26px; border-radius: 3px; }
   }
@@ -310,6 +315,7 @@
         <select id="rPreset"></select>
       </label>
       <label for="rBpm">速さ <input type="range" id="rBpm" min="60" max="200" step="1" value="100"> <span id="rBpmV">100</span></label>
+      <label for="rVol">音量 <input type="range" id="rVol" min="0" max="1.5" step="0.01" value="1"> <span id="rVolV">100%</span></label>
       <span class="tm-only"><button id="rRec" title="リズムを鳴らしながらキーを叩くと、近いマスに書きこみます">● 打ちこみ</button></span>
       <label class="tm-only"><input type="checkbox" id="rClick"> メトロノーム</label>
       <span class="tm-only"><button id="rClear">マスを全部消す</button></span>
@@ -317,7 +323,7 @@
     <div class="rgrid" id="rGrid"></div>
     <button class="radd" id="rAdd">＋ 楽器を足す</button>
     <p class="rstatus tm-only" id="rStatus"></p>
-    <p class="rhint">マスをクリックすると、鳴らす・鳴らさないを切り替えられます。左の欄で、その行で鳴らすキーを選べます（自分で入れた音も使えます）。「＋ 楽器を足す」で行を増やし（8行まで）、右の × で消せます。<kbd>スペース</kbd> でスタート／ストップ。</p>
+    <p class="rhint">マスをクリックすると、鳴らす・鳴らさないを切り替えられます。左の欄で、その行で鳴らすキーを選べます（自分で入れた音も使えます）。「＋ 楽器を足す」で行を増やし（8行まで）、右の × で消せます。楽器名の下（スマホでは右）の細いつまみは、その楽器の音量です。上の「音量」はリズム全体の音量です。<kbd>スペース</kbd> でスタート／ストップ。</p>
   </div>
 </section>
 
@@ -1613,9 +1619,11 @@
   const rhythmLsKey = () => 'kbd-sampler-rhythm' + (curProf ? '|' + curProf : '');
   function presetState(id) {
     const pr = PRESETS[id];
-    return { preset: id, bpm: pr.bpm, rows: rowKeys().map((code, r) => ({ code, cells: pat(pr.rows[r]) })) };
+    return { preset: id, bpm: pr.bpm, vol: 1, rows: rowKeys().map((code, r) => ({ code, vol: 1, cells: pat(pr.rows[r]) })) };
   }
   let rs = presetState(tmpl().rhythm.preset);
+  // 音量（0〜1.5）。前の版で保存したものには音量がないので 1（100%）にする
+  const volOf = x => (typeof x === 'number' && isFinite(x) ? Math.min(1.5, Math.max(0, x)) : 1);
   function loadRhythm() {
     rs = presetState(tmpl().rhythm.preset);
     try {
@@ -1624,8 +1632,10 @@
         rs = {
           preset: typeof v.preset === 'string' ? v.preset : 'custom',
           bpm: Math.min(200, Math.max(60, +v.bpm || 100)),
+          vol: volOf(v.vol),
           rows: v.rows.slice(0, 8).map((r, k) => ({
             code: codeToIndex[r.code] !== undefined ? r.code : rowKeys()[k % rowKeys().length],
+            vol: volOf(r.vol),
             cells: Array.from({ length: STEPS }, (_, n) => !!(r.cells && r.cells[n])),
           })),
         };
@@ -1646,6 +1656,7 @@
   function renderRhythm() {
     rui.preset.value = PRESETS[rs.preset] ? rs.preset : 'custom';
     rui.bpm.value = rs.bpm; rui.bpmV.textContent = rs.bpm;
+    showRVol();
     rui.grid.innerHTML = '';
     cellEls = []; rShown = -1; rSkip.clear();
     $('rAdd').disabled = rs.rows.length >= MAX_ROWS;
@@ -1664,7 +1675,21 @@
         row.code = sel.value; el.style.setProperty('--c', cssColor(codeToIndex[row.code]));
         saveRhythm(); sel.blur();
       });
-      el.appendChild(sel);
+      // 行（楽器）ごとの音量
+      const vol = document.createElement('input');
+      vol.type = 'range'; vol.className = 'rvol'; vol.min = '0'; vol.max = '1.5'; vol.step = '0.01';
+      vol.value = String(volOf(row.vol));
+      const volTitle = () => { vol.title = (r + 1) + '行目の音量 ' + Math.round(volOf(row.vol) * 100) + '%'; vol.setAttribute('aria-label', vol.title); };
+      volTitle();
+      vol.addEventListener('input', () => { row.vol = +vol.value; volTitle(); saveRhythm(); });
+      vol.addEventListener('change', () => {
+        // 止まっているときは、その音量で試しに鳴らす
+        if (!rOn) triggerAt(codeToIndex[row.code], ctx.currentTime + 0.01, volOf(row.vol));
+        vol.blur();
+      });
+      const head = document.createElement('div'); head.className = 'rhead';
+      head.append(sel, vol);
+      el.appendChild(head);
       const rowCells = [];
       for (let n = 0; n < STEPS; n++) {
         const b = document.createElement('button');
@@ -1675,7 +1700,7 @@
           b.classList.toggle('on', row.cells[n]);
           rs.preset = 'custom'; rui.preset.value = 'custom';
           // 止まっているときは、押したマスの音を試しに鳴らす
-          if (row.cells[n] && !rOn) triggerAt(codeToIndex[row.code], ctx.currentTime + 0.01);
+          if (row.cells[n] && !rOn) triggerAt(codeToIndex[row.code], ctx.currentTime + 0.01, volOf(row.vol));
           saveRhythm(); b.blur();
         });
         el.appendChild(b); rowCells.push(b);
@@ -1706,14 +1731,14 @@
       // 今の行（楽器）はそのまま残し、キック・スネア・ハイハット・拍手のキーの行にパターンを入れる。
       // その楽器の行がなければ、下に足す。ほかの行は空にする。
       const roles = rowKeys(), pr = PRESETS[id];
-      const rows = rs.rows.map(r => ({ code: r.code, cells: Array(STEPS).fill(false) }));
+      const rows = rs.rows.map(r => ({ code: r.code, vol: volOf(r.vol), cells: Array(STEPS).fill(false) }));
       roles.forEach((code, k) => {
         const hit = pat(pr.rows[k]);
         const row = rows.find(r => r.code === code);
         if (row) row.cells = hit;
-        else if (hit.some(Boolean) && rows.length < MAX_ROWS) rows.push({ code, cells: hit });
+        else if (hit.some(Boolean) && rows.length < MAX_ROWS) rows.push({ code, vol: 1, cells: hit });
       });
-      rs = { preset: id, bpm: pr.bpm, rows };
+      rs = { preset: id, bpm: pr.bpm, vol: volOf(rs.vol), rows }; // 音量はそのまま
       renderRhythm(); saveRhythm();
     }
     rui.preset.blur();
@@ -1723,15 +1748,25 @@
     if (rs.rows.length >= MAX_ROWS) return;
     const used = new Set(rs.rows.map(r => r.code));
     const i = pads.findIndex((p, k) => p.buffer && !used.has(CODES[k]));
-    rs.rows.push({ code: CODES[i >= 0 ? i : 0], cells: Array(STEPS).fill(false) });
+    rs.rows.push({ code: CODES[i >= 0 ? i : 0], vol: 1, cells: Array(STEPS).fill(false) });
     renderRhythm(); saveRhythm();
     $('rAdd').blur();
   });
   rui.bpm.addEventListener('input', () => { rs.bpm = +rui.bpm.value; rui.bpmV.textContent = rs.bpm; saveRhythm(); });
 
   // 予約して鳴らす（パッドの音量・高さ・はじめ／おわりを使う。鳴らし方は「最後まで」）
+  // リズムの音は、全体の音量の前に「リズムの音量」を通す
+  const rBus = ctx.createGain();
+  rBus.connect(master);
+  function showRVol() {
+    const v = volOf(rs.vol);
+    $('rVol').value = String(v); $('rVolV').textContent = Math.round(v * 100) + '%';
+    rBus.gain.setTargetAtTime(v, ctx.currentTime, 0.02);
+  }
+  $('rVol').addEventListener('input', () => { rs.vol = +$('rVol').value; showRVol(); saveRhythm(); });
+  $('rVol').addEventListener('change', () => $('rVol').blur());
   const lastHit = [];
-  function triggerAt(i, when) {
+  function triggerAt(i, when, rowVol = 1) {
     const p = pads[i];
     if (i === undefined || !p || !p.buffer) return;
     const prev = lastHit[i];
@@ -1740,8 +1775,8 @@
     }
     const src = ctx.createBufferSource(); src.buffer = p.buffer;
     src.playbackRate.value = Math.pow(2, p.pitch / 12);
-    const g = ctx.createGain(); g.gain.value = p.vol;
-    src.connect(g); g.connect(master);
+    const g = ctx.createGain(); g.gain.value = p.vol * rowVol;
+    src.connect(g); g.connect(rBus);
     const dur = p.buffer.duration;
     const s0 = Math.min(p.start, p.end) * dur, e0 = Math.max(Math.max(p.start, p.end) * dur, s0 + 0.005);
     src.start(when, s0, e0 - s0);
@@ -1762,7 +1797,7 @@
       for (const row of rs.rows) {
         if (!row.cells[rStep]) continue;
         if (rSkip.delete(row.code + '|' + rStep)) continue; // 今叩いて書きこんだ音は、二重に鳴らさない
-        triggerAt(codeToIndex[row.code], rNext);
+        triggerAt(codeToIndex[row.code], rNext, volOf(row.vol));
       }
       if (metro.checked && appMode === 'track' && rStep % 4 === 0) clickAt(rNext, rStep === 0);
       rQueue.push({ step: rStep, time: rNext });
@@ -1849,7 +1884,7 @@
     let r = rs.rows.findIndex(x => x.code === code);
     if (r < 0) {
       if (rs.rows.length >= MAX_ROWS) { setRStatus('楽器の行が8つでいっぱいです。使わない行を × で消してください。'); return; }
-      rs.rows.push({ code, cells: Array(STEPS).fill(false) }); r = rs.rows.length - 1;
+      rs.rows.push({ code, vol: 1, cells: Array(STEPS).fill(false) }); r = rs.rows.length - 1;
       renderRhythm();
     }
     const row = rs.rows[r];
