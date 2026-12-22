@@ -14,6 +14,8 @@
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <style>
+  :root { color-scheme: dark; --maxw: 1240px; }
+  body[data-mode="event"] { --maxw: 1600px; }
   :root {
     --bg: #14161c; --card: #1e212a; --card2: #262a35; --text: #eef0f4; --sub: #9aa1ae; --line: #323745;
     --accent: #ff5a4e; --ok: #3ecf8e;
@@ -25,7 +27,7 @@
   button, select, input { font: inherit; color: inherit; }
   button { border: 1px solid var(--line); background: var(--card2); border-radius: 10px; padding: 8px 12px; cursor: pointer; }
   button:hover { border-color: #4a5165; }
-  button:disabled { opacity: .4; cursor: default; }
+  button:disabled { opacity: .55; cursor: default; }
   button.rec-on { background: var(--accent); border-color: var(--accent); color: #fff; }
   kbd { font-family: inherit; font-size: 11px; border: 1px solid #4a5165; border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; color: var(--sub); }
 
@@ -138,7 +140,8 @@
   #wave { width: 100%; height: 80px; background: #111319; border-radius: 8px; display: block; }
   .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
   .btns .wide { grid-column: 1 / -1; }
-  .msg { font-size: 13px; color: var(--sub); margin-top: 10px; min-height: 1.4em; line-height: 1.5; }
+  .msg { font-size: 13px; color: var(--sub); margin-top: 10px; line-height: 1.5; }
+  .msg:empty { display: none; }
   .msg.err { color: var(--accent); }
 
   .check { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; color: var(--sub); margin: 10px 0 4px; cursor: pointer; line-height: 1.5; }
@@ -199,6 +202,87 @@
     .nitem { grid-template-columns: 28px minmax(0, 1fr) 70px 40px; }
     .nitem .nbar { grid-column: 1 / -1; grid-row: 2; }
   }
+  /* ---------- 全体のレイアウトの見直し ---------- */
+  /* 横はばを全部の欄でそろえる */
+  main, .pads, .profbar, .modehint, .rhythm, .take, .help, .nowbar { max-width: var(--maxw) !important; }
+  .diag { max-width: var(--maxw); margin: 14px auto 30px; padding: 0 16px; }
+  .help { margin: 0 auto; padding-bottom: 0 !important; }
+  .master label .lbl { margin-right: -6px; }
+  aside h2 > span:not(.pname) { white-space: nowrap; }
+  aside h2 .pname { flex: 1 1 auto; min-width: 0; max-width: none; }
+  /* タブレットなどのイベントモード：パッドを縦長にして、名前を読みやすく */
+  @media (min-width: 701px) and (max-width: 1100px) and (orientation: portrait) {
+    body[data-mode="event"] .pad { aspect-ratio: 1 / 1.45; }
+  }
+  @media (min-width: 701px) and (max-width: 1100px) {
+    body[data-mode="event"] .pad .name { font-size: 12px; top: 32px; max-height: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+  }
+  .help summary, .diag summary { cursor: pointer; color: var(--text); font-weight: 600; padding: 6px 0; }
+  .help[open] summary { margin-bottom: 4px; }
+  .take:empty { display: none; }
+  .take { padding-top: 10px !important; }
+  #profTmplBox { flex: 1 1 auto; min-width: 0; }
+  #profTmpl { min-width: 0; max-width: 100%; }
+  /* パソコン：パッドを少し低くして、下の設定欄が見えやすいように */
+  @media (min-width: 701px) {
+    body:not([data-mode="event"]) .pad { aspect-ratio: 1 / .8; }
+  }
+  /* 指で操作する画面では、押しやすい大きさに */
+  @media (pointer: coarse) {
+    .modes button { min-height: 40px; }
+    .rcell { min-height: 34px; }
+    .rdel { min-height: 34px; }
+    input[type="range"] { min-height: 28px; }
+    .rhythm input[type="checkbox"] { width: 20px; height: 20px; }
+    .pc { display: none; }
+  }
+  /* スマホ：上の部分を小さくまとめて、パッドを上へ */
+  @media (max-width: 700px) {
+    header { gap: 8px; padding-top: calc(8px + env(safe-area-inset-top, 0px)); padding-bottom: 8px; }
+    header h1 { display: none; } /* スマホでは名前を隠して、操作を上に詰める（名前はホーム画面のアイコンに出る） */
+    .modes { flex: 1; }
+    .modes button { flex: 1; white-space: nowrap; padding: 6px 4px; font-size: 13px; }
+    .pc { display: none; }
+    body[data-mode="event"] .modehint { display: none; }
+    .nowbtns { width: 100%; display: grid; grid-template-columns: 1fr auto; }
+    .nowbtns button { padding: 10px 12px; font-size: 15px; }
+    .nowbtns button[hidden] { display: none; }
+    .nowlist .none { font-size: 13px; }
+    .modes { order: 0; }
+    .master { width: 100%; flex-wrap: nowrap; gap: 8px; }
+    .master label { flex: 1; min-width: 0; }
+    .master label input { flex: 1; min-width: 60px; width: 100%; }
+    .master .lbl { display: none; }
+    .master button { padding: 8px 10px; white-space: nowrap; }
+    .profbar { padding-top: 8px; gap: 6px; }
+    .profbar > label { display: none; }
+    .profbar select { flex: 1 1 100%; }
+    #profBtns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; width: 100%; }
+    #profBtns[hidden] { display: none; }
+    #profBtns button { padding: 8px 4px; font-size: 13px; white-space: nowrap; }
+    .profbar .inline { width: 100%; }
+    #profName { flex: 1 1 100%; }
+    .modehint { font-size: 12px; }
+    body[data-mode="event"] .pad .name { font-size: 11px !important; word-break: normal !important; overflow-wrap: anywhere; line-height: 1.2; display: -webkit-box !important; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+  }
+  /* 横向きのスマホなど、高さが低い画面のイベントモード：上の部分を隠してパッドを見せる */
+  @media (max-height: 500px) {
+    body[data-mode="event"] .modehint, body[data-mode="event"] #profbar { display: none !important; }
+    body[data-mode="event"] header { padding-top: 6px; padding-bottom: 6px; }
+    body[data-mode="event"] header h1 { display: none; }
+    body[data-mode="event"] .nowbar { padding-top: 6px; }
+    body[data-mode="event"] .nowbar .in { padding: 6px 10px; }
+    body[data-mode="event"] .nowbtns button { padding: 8px 12px; font-size: 14px; }
+    body[data-mode="event"] .pads { padding-top: 8px; }
+    body[data-mode="event"] .pad { aspect-ratio: 1 / .62 !important; }
+    body[data-mode="event"] .pad .key { font-size: 15px; top: 2px; }
+    body[data-mode="event"] .pad .name { display: -webkit-box !important; font-size: 11px !important; top: 20px !important; -webkit-line-clamp: 1 !important; -webkit-box-orient: vertical; word-break: break-all !important; }
+  }
+  /* イベントモードでは、名前を読みやすく（波形はうすく） */
+  body[data-mode="event"] .pad canvas { opacity: .32; }
+  body[data-mode="event"] .pad .name { text-shadow: 0 1px 2px #000, 0 0 4px #000; }
+  /* イベントモードの録音：録音中だけボタンを出して止められるようにする */
+  body[data-mode="event"] #takeBtn.rec-on { display: inline-flex !important; }
 </style>
 </head>
 <body>
@@ -210,9 +294,9 @@
     <button data-mode="event">イベント</button>
   </div>
   <div class="master">
-    <label>全体の音量 <input type="range" id="masterVol" min="0" max="1" step="0.01" value="0.8"></label>
+    <label><span class="lbl">全体の</span>音量 <input type="range" id="masterVol" min="0" max="1" step="0.01" value="0.8"></label>
     <button id="takeBtn" title="鳴らした音をそのまま録音して、WAVファイルにします">● 演奏を録音</button>
-    <button id="stopAll">■ 全部止める <kbd>Esc</kbd></button>
+    <button id="stopAll">■ 全部止める <kbd class="pc">Esc</kbd></button>
   </div>
 </header>
 
@@ -240,6 +324,8 @@
   </span>
 </div>
 
+<div class="take" id="take"></div>
+
 <p class="modehint" id="modeHint"></p>
 
 <section class="nowbar ev-only" id="nowBar">
@@ -266,7 +352,7 @@
       <i class="fill" id="waveFill"></i>
       <i class="head" id="waveHead"></i>
     </div>
-    <p class="wavehint">波形をクリックすると、その位置から鳴らします（シークバー）。緑（はじめ）・赤（おわり）の線の近くをつかむと、線を動かせます。曲キーを押すと、その曲の設定に自動で切り替わります。</p>
+    <p class="wavehint">波形をクリックすると、その位置から鳴らします。緑・赤の線をつかむと、鳴らす範囲を変えられます。</p>
     <div class="rows">
     <div class="row">
       <label for="pStart"><span><b class="dot" style="color:#3ecf8e">●</b> はじめ（鳴らし始める位置）</span><span id="vStart"></span></label>
@@ -323,14 +409,13 @@
     <div class="rgrid" id="rGrid"></div>
     <button class="radd" id="rAdd">＋ 楽器を足す</button>
     <p class="rstatus tm-only" id="rStatus"></p>
-    <p class="rhint">マスをクリックすると、鳴らす・鳴らさないを切り替えられます。左の欄で、その行で鳴らすキーを選べます（自分で入れた音も使えます）。「＋ 楽器を足す」で行を増やし（8行まで）、右の × で消せます。楽器名の下（スマホでは右）の細いつまみは、その楽器の音量です。上の「音量」はリズム全体の音量です。<kbd>スペース</kbd> でスタート／ストップ。</p>
+    <p class="rhint">マスを押すと鳴らす・鳴らさないが切り替わります。楽器名の横の細いつまみは、その楽器の音量です。<kbd class="pc">スペース</kbd><span class="pc"> でスタート／ストップ。</span></p>
   </div>
 </section>
 
 
-<div class="take" id="take"></div>
-
-<div class="help">
+<details class="help" id="helpBox">
+  <summary>使い方（はじめての方へ）</summary>
   <b>使い方</b>：画面のパッドは、キーボードと同じ並びです（<kbd>1</kbd>〜<kbd>0</kbd>・<kbd>Q</kbd>〜<kbd>P</kbd>・<kbd>A</kbd>〜<kbd>L</kbd>・<kbd>Z</kbd>〜<kbd>M</kbd> の36個）。キーを押すと同じ文字のパッドが鳴ります（日本語入力のままでも鳴ります）。パッドをクリック・タップしても鳴ります。<br>
   <b>曲をキーに入れる</b>：パッドをクリックして選び「音のファイルを入れる」を押すか、曲のファイルをパッドへドラッグ＆ドロップします。長い音（8秒より長いもの）は自動で「曲向け」になり、キーを押すと再生、もう一度押すと止まります。別の曲キーを押すと前の曲は自動で止まります（「曲キーを重ねて鳴らす」をオンにすると重ねられます）。<br>
   <b>リズム（自動演奏）</b>：「パターン」を選んで「スタート」を押すと、ドラムが自動で鳴り続けます。その上でキーを叩いて遊べます。16マスの表をクリックして、自分のリズムも作れます。楽器（行）は「＋ 楽器を足す」で8つまで増やせ、× で消せます（プロファイルごとに保存）。<kbd>スペース</kbd> でスタート／ストップ、<kbd>Esc</kbd> で全部止まります。<br>
@@ -338,7 +423,7 @@
   <b>モード</b>：上の「通常・トラックメイク・イベント」で画面を切り替えます。<b>トラックメイク</b>はリズムがキーボードのすぐ下に来て、「● 打ちこみ」をオンにしてリズムを鳴らしながらキーを叩くと、いちばん近いマスに書きこまれます（ない楽器は行が自動で増えます）。メトロノームも使えます。<b>イベント</b>は本番用で、パッドが大きくなり、設定やリズムなど本番でいじらない部分を隠します。今鳴っている曲と残り時間が大きく出て、「フェードアウト」（<kbd>BackSpace</kbd>）でなめらかに止められます。画面が暗くならないようにし、うっかり音を入れ替えないようにファイルのドロップも止めます。<br>
   <b>プロファイル</b>：音とキーの設定をまとめて「プロファイル」として保存できます。上の「プロファイル」で切り替えます。「新しく作る」では最初の構成（いつもの・ドラムセット・ピアノ・効果音セット・空っぽ）を選べます。「複製する」は今の内容をコピーします。「元の音に戻す」は、そのプロファイルの最初の構成の音に戻します。<br>
   <b>設定は自動で保存</b>されます（このブラウザの中だけ）。次に開いたときもそのまま使えます。<kbd>Esc</kbd> でパッドの音を全部止めます。
-</div>
+</details>
 
 <details class="diag" id="diagBox">
   <summary>診断ログ（うまく動かないときに見る）</summary>
@@ -888,7 +973,8 @@
   const padRecord = p => ({ name: p.name, vol: p.vol, pitch: p.pitch, mode: p.mode, start: p.start, end: p.end, blob: p.blob });
 
   let dbp = null;
-  const db = () => (dbp = dbp || openDB());
+  let dbHandle = null; // 開いたあとのデータベース（ページを閉じるときに、待たずにすぐ書きこむため）
+  const db = () => (dbp = dbp || openDB().then(d => (dbHandle = d)));
   async function savePad(i) {
     try {
       const p = pads[i];
@@ -903,6 +989,20 @@
   const saveTimers = {};
   function saveLater(i) { clearTimeout(saveTimers[i]); saveTimers[i] = setTimeout(() => { delete saveTimers[i]; savePad(i); }, 300); }
   // まだ書きこんでいない変更を、今すぐ書きこむ
+  // ページを閉じる・別のアプリに切り替えるときも、待っている保存をすぐ書きこむ（直前の変更が消えないように）
+  // ページが消える直前は「待つ」ひまがないので、その場で書きこみを始める
+  function flushSavesNow() {
+    const keys = Object.keys(saveTimers);
+    if (!keys.length) return;
+    if (!dbHandle) { flushSaves(); return; }
+    try {
+      const tx = dbHandle.transaction(STORE, 'readwrite'), st = tx.objectStore(STORE);
+      for (const k of keys) { clearTimeout(saveTimers[k]); delete saveTimers[k]; st.put(padRecord(pads[+k]), keyFor(curProf, CODES[+k])); }
+    } catch (e) { diag.warn('閉じる前の保存に失敗', String(e && e.message || e)); }
+  }
+  window.addEventListener('pagehide', flushSavesNow);
+  window.addEventListener('beforeunload', flushSavesNow);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSavesNow(); });
   async function flushSaves() {
     for (const [i, t] of Object.entries(saveTimers)) { clearTimeout(t); delete saveTimers[i]; await savePad(+i); }
   }
@@ -1334,7 +1434,10 @@
   }
   const SONG_SEC = 8; // これより長い音は「曲」とみなす
   async function setPadBlob(i, blob, name, trim, asSong) {
+    const prof = curProf;
     const buffer = await decodeBlob(blob);
+    // 読みこんでいる間にプロファイルが切り替わったら、別のプロファイルに入らないようにやめる
+    if (prof !== curProf) { diag.warn('読みこみ中にプロファイルが変わったので、音を入れませんでした'); throw new Error('profile changed'); }
     stopVoice(i);
     const p = pads[i];
     Object.assign(p, { name: name.slice(0, 20), ...defaultSettings(), blob, buffer, peaks: null });
@@ -1559,6 +1662,8 @@
   $('profYes').addEventListener('click', async () => {
     showProfMode('btns');
     const id = curProf, name = curProfName();
+    // 消すプロファイルの「あとで保存」を取り消す（消したあとに書きこまれて、データが残らないように）
+    for (const k of Object.keys(saveTimers)) { clearTimeout(saveTimers[k]); delete saveTimers[k]; }
     try {
       const d = await db();
       const rows = await readAllRows();
