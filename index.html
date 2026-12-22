@@ -421,7 +421,7 @@
   <b>リズム（自動演奏）</b>：「パターン」を選んで「スタート」を押すと、ドラムが自動で鳴り続けます。その上でキーを叩いて遊べます。16マスの表をクリックして、自分のリズムも作れます。楽器（行）は「＋ 楽器を足す」で8つまで増やせ、× で消せます（プロファイルごとに保存）。<kbd>スペース</kbd> でスタート／ストップ、<kbd>Esc</kbd> で全部止まります。<br>
   <b>シークバー</b>：キーボードのすぐ下の設定欄の波形が、シークバーを兼ねています。白い線が今の位置で、右上に時間が出ます。波形をクリック（指でなぞって離す）すると、その位置から鳴らします。曲キー（3秒より長い音）を押すと、その曲の設定に自動で切り替わります。<br>
   <b>モード</b>：上の「通常・トラックメイク・イベント」で画面を切り替えます。<b>トラックメイク</b>はリズムがキーボードのすぐ下に来て、「● 打ちこみ」をオンにしてリズムを鳴らしながらキーを叩くと、いちばん近いマスに書きこまれます（ない楽器は行が自動で増えます）。メトロノームも使えます。<b>イベント</b>は本番用で、パッドが大きくなり、設定やリズムなど本番でいじらない部分を隠します。今鳴っている曲と残り時間が大きく出て、「フェードアウト」（<kbd>BackSpace</kbd>）でなめらかに止められます。画面が暗くならないようにし、うっかり音を入れ替えないようにファイルのドロップも止めます。<br>
-  <b>プロファイル</b>：音とキーの設定をまとめて「プロファイル」として保存できます。上の「プロファイル」で切り替えます。「新しく作る」では最初の構成（いつもの・ドラムセット・ピアノ・効果音セット・空っぽ）を選べます。「複製する」は今の内容をコピーします。「元の音に戻す」は、そのプロファイルの最初の構成の音に戻します。<br>
+  <b>プロファイル</b>：音とキーの設定をまとめて「プロファイル」として保存できます。上の「プロファイル」で切り替えます。「新しく作る」では最初の構成（いつもの・ドラムセット・ピアノ・効果音セット・乗り物セット・空っぽ）を選べます。「複製する」は今の内容をコピーします。「元の音に戻す」は、そのプロファイルの最初の構成の音に戻します。<br>
   <b>設定は自動で保存</b>されます（このブラウザの中だけ）。次に開いたときもそのまま使えます。<kbd>Esc</kbd> でパッドの音を全部止めます。
 </details>
 
@@ -701,6 +701,7 @@
     const wave = o.wave || 'sine', decay = o.decay || 0, amp = o.amp ?? 1, atk = o.attack ?? 0.005;
     const a = Math.floor(t0 * SR), b = Math.min(d.length, Math.floor((t0 + dur) * SR));
     let ph = 0, env = amp;
+    const envF = o.env;
     const k = Math.exp(-decay / SR), W = 2 * Math.PI / SR, relN = SR * 0.01, atkN = atk * SR;
     for (let i = a; i < b; i++) {
       const n = i - a;
@@ -708,12 +709,12 @@
       let v = Math.sin(ph);
       if (wave === 'square') v = Math.tanh(4 * v);      // やわらかい四角い波（ゲームっぽい音）
       else if (wave === 'tri') v = Math.asin(v) * 2 / Math.PI;
-      let g = env;
+      let g = envF ? amp * envF(n / SR) : env;           // env を渡すと、音量の形を自由に決められる
       if (n < atkN) g *= n / atkN;
       if (b - i < relN) g *= (b - i) / relN;            // 終わりをなめらかに
       d[i] += v * g;
       env *= k;
-      if (env < 1e-4) break;                             // 聞こえなくなったら計算をやめる（軽くするため）
+      if (!envF && env < 1e-4) break;                    // 聞こえなくなったら計算をやめる（軽くするため）
     }
   }
   // addNoise：ざーっという音を足す。lp を小さくするほど低くこもった音になる（1 でそのまま、hp でシャリシャリ）
@@ -811,6 +812,8 @@
     if (!buf) return buf;
     const d = buf.getChannelData(0), n = d.length;
     if (!n) return buf;
+    // 聞こえないほど低い成分（20Hz以下）を取りのぞく。音量の余裕をむだに使わないように
+    { const R = 1 - 2 * Math.PI * 20 / SR; let x1 = 0, y1 = 0; for (let i = 0; i < n; i++) { const x = d[i], y = x - x1 + R * y1; x1 = x; y1 = y; d[i] = y; } }
     const CEIL = 0.95;
     let peak = 0; for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(d[i]));
     if (!peak) return buf;
@@ -830,6 +833,80 @@
     return buf;
   }
   const SFX_LEVELED = Object.fromEntries(Object.entries(SFX).map(([k, v]) => [k, { name: v.name, make: () => levelize(v.make(), SFX_LV[k] || 0) }]));
+
+  // ---------- 乗り物の音 ----------
+  // 倍音をたくさん持つ音（警笛・クラクション・汽笛など）
+  function horn(d, t0, dur, fOf, o = {}) {
+    const n = o.harm || 6, amp = o.amp ?? 1, tilt = o.tilt ?? 1, atkN = (o.attack ?? 0.03) * SR, envF = o.env, k = Math.exp(-(o.decay || 0) / SR);
+    const hs = Array.from({ length: n }, (_, h) => 1 / Math.pow(h + 1, tilt));
+    const a = Math.floor(t0 * SR), b = Math.min(d.length, Math.floor((t0 + dur) * SR)), relN = SR * 0.01, W = 2 * Math.PI / SR;
+    let ph = 0, ex = 1;
+    for (let i = a; i < b; i++) {
+      const m = i - a, t = m / SR, f = fOf(t);
+      ph += W * f;
+      let v = 0;
+      for (let h = 0; h < n; h++) if (f * (h + 1) < SR / 2) v += Math.sin(ph * (h + 1)) * hs[h]; // 聞こえる範囲の倍音だけ
+      let g = amp * (envF ? envF(t) : ex); ex *= k;
+      if (m < atkN) g *= m / atkN;
+      if (b - i < relN) g *= (b - i) / relN;
+      d[i] += v * g;
+    }
+  }
+  const swell = (dur, peak = 0.5, sharp = 2) => t => { const x = t / dur; return x < peak ? Math.pow(x / peak, sharp) : Math.pow(Math.max(0, (1 - x) / (1 - peak)), sharp); }; // 近づいて遠ざかる音量
+  const fadeIO = (dur, fi = 0.3, fo = 0.4) => t => Math.min(1, t / fi, (dur - t) / fo);
+  const VEH = {
+    // 1〜0：電車
+    '1': { name: '踏切（カンカン）', make: () => fx(3.0, d => { for (let k = 0; k < 9; k++) { const t0 = k * 0.32, f = k % 2 ? 760 : 700; for (const [r, a] of [[1, 1], [2.4, 0.4], [3.9, 0.2]]) add(d, t0, 0.3, K(f * r), { amp: a, decay: 14, attack: 0.001 }); } }) },
+    '2': { name: '発車ベル（ジリリ）', make: () => fx(3.0, d => { for (let t = 0; t < 2.8; t += 0.035) { add(d, t, 0.03, K(2100), { amp: 0.5, decay: 40, attack: 0.0005 }); add(d, t, 0.03, K(3300), { amp: 0.25, decay: 60, attack: 0.0005 }); } }) },
+    '3': { name: '発車メロディ', make: () => fx(3.2, d => { [659, 784, 880, 1047, 880, 784, 880, 1047].forEach((f, k) => { add(d, k * 0.34, 0.6, K(f), { wave: 'tri', amp: 0.5, decay: 4 }); add(d, k * 0.34, 0.6, K(f * 2), { amp: 0.12, decay: 7 }); }); }) },
+    '4': { name: 'ガタンゴトン', make: () => fx(4.0, d => { addNoise(d, 0, 4, { lp: 0.02, amp: 3, env: fadeIO(4, 0.3, 0.5) });
+        for (let k = 0; k < 4; k++) for (const [o, f] of [[0, 95], [0.14, 85], [0.55, 90], [0.69, 80]]) { const t0 = k * 1.0 + o; add(d, t0, 0.12, glide(f * 1.6, f, 0.04), { decay: 30 }); addNoise(d, t0, 0.05, { lp: 0.3, decay: 60, amp: 0.6 }); } }) },
+    '5': { name: '電車の通過', make: () => fx(4.0, d => { const e = swell(4, 0.45, 2);
+        addNoise(d, 0, 4, { lp: 0.03, amp: 6, env: e }); addNoise(d, 0, 4, { hp: true, lp: 0.4, amp: 0.5, env: e });
+        for (let t = 0.2; t < 3.8; t += 0.18) addNoise(d, t, 0.04, { lp: 0.25, decay: 70, amp: 1.2 * e(t) }); }) },
+    '6': { name: '警笛（ファーン）', make: () => fx(1.8, d => { const e = fadeIO(1.6, 0.06, 0.25); horn(d, 0, 1.6, K(311), { amp: 0.6, env: e }); horn(d, 0, 1.6, K(370), { amp: 0.6, env: e }); }) },
+    '7': { name: '新幹線の通過', make: () => fx(3.5, d => { const e = swell(3.5, 0.5, 3); addNoise(d, 0, 3.5, { hp: true, lp: 0.5, amp: 1, env: e }); addNoise(d, 0, 3.5, { lp: 0.06, amp: 3, env: e });
+        add(d, 0, 3.5, glide(880, 620, 3.5), { amp: 0.05, env: e }); }) },
+    '8': { name: 'ドアが閉まる（プシュー）', make: () => fx(1.6, d => { addNoise(d, 0, 0.9, { hp: true, lp: 0.7, amp: 0.7, env: t => Math.min(1, t / 0.05) * Math.exp(-t * 2.5) }); add(d, 1.0, 0.3, glide(120, 70, 0.08), { decay: 18 }); addNoise(d, 1.0, 0.1, { lp: 0.2, decay: 50, amp: 0.7 }); }) },
+    '9': { name: '車内チャイム（ピンポーン）', make: () => fx(2.0, d => { add(d, 0, 1.0, K(988), { wave: 'tri', decay: 3 }); add(d, 0.45, 1.5, K(784), { wave: 'tri', decay: 2.2 }); }) },
+    '0': { name: 'ブレーキ（キーッ）', make: () => fx(2.4, d => { const e = t => Math.min(1, t / 0.15) * Math.min(1, (2.3 - t) / 0.4); add(d, 0, 2.3, t => 2900 * (1 + 0.006 * Math.sin(2 * Math.PI * 7 * t)) * (1 - 0.05 * t / 2.3), { amp: 0.4, env: e }); add(d, 0, 2.3, t => 5850 * (1 - 0.05 * t / 2.3), { amp: 0.12, env: e }); addNoise(d, 0, 2.3, { lp: 0.05, amp: 1.5, env: e }); }) },
+    // Q〜P：自動車
+    'Q': { name: 'エンジン始動', make: () => fx(3.0, d => { for (let t = 0; t < 0.8; t += 0.09) addNoise(d, t, 0.08, { lp: 0.08, decay: 20, amp: 2 }); for (let t = 0; t < 0.8; t += 0.09) add(d, t, 0.08, K(60), { decay: 25, amp: 0.5 });
+        for (let t = 0.85; t < 3.0; t += 1 / 28) { const g = t < 1.3 ? 1.4 : 0.8; add(d, t, 0.05, glide(90, 50, 0.04), { decay: 50, amp: 0.7 * g }); addNoise(d, t, 0.03, { lp: 0.15, decay: 80, amp: 0.5 * g }); }
+        horn(d, 0.85, 2.15, t => (t < 0.45 ? 70 : 56), { amp: 0.25, harm: 12, tilt: 0.7, env: t => (0.6 + 0.4 * Math.sin(2 * Math.PI * 28 * t)) * Math.min(1, t / 0.05, (2.15 - t) / 0.1) * (t < 0.45 ? 1.4 : 0.8) });
+        for (let t = 0; t < 0.8; t += 0.09) add(d, t, 0.08, K(240), { decay: 30, amp: 0.2 }); }) },
+    'W': { name: 'アイドリング', make: () => fx(3.0, d => { for (let t = 0; t < 3.0; t += 1 / 26) { add(d, t, 0.05, glide(85, 48, 0.04), { decay: 45, amp: 0.7 }); addNoise(d, t, 0.03, { lp: 0.15, decay: 80, amp: 0.45 }); }
+        horn(d, 0, 3.0, K(52), { amp: 0.25, harm: 12, tilt: 0.7, env: t => (0.6 + 0.4 * Math.sin(2 * Math.PI * 26 * t)) * Math.min(1, t / 0.1, (3 - t) / 0.1) }); }) },
+    'E': { name: '加速（ブォーン）', make: () => fx(2.6, d => { const f = t => 45 + 150 * Math.pow(Math.min(t, 2.2) / 2.2, 0.8); horn(d, 0, 2.6, f, { amp: 0.7, harm: 8, tilt: 0.8, env: fadeIO(2.6, 0.1, 0.5) }); addNoise(d, 0, 2.6, { lp: 0.08, amp: 1.5, env: t => Math.min(1, t / 0.2) * Math.min(1, (2.6 - t) / 0.5) * (0.5 + t / 3) }); }) },
+    'R': { name: 'クラクション（プップー）', make: () => fx(1.2, d => { for (const [t0, len] of [[0, 0.15], [0.25, 0.75]]) { const e = fadeIO(len, 0.01, 0.03); horn(d, t0, len, K(415), { amp: 0.6, harm: 8, tilt: 0.7, attack: 0.005, env: e }); horn(d, t0, len, K(523), { amp: 0.5, harm: 8, tilt: 0.7, attack: 0.005, env: e }); } }) },
+    'T': { name: '車の通過', make: () => fx(3.0, d => { const e = swell(3, 0.5, 2.5); horn(d, 0, 3, t => (t < 1.5 ? 150 : 150 - 40 * Math.min(1, (t - 1.5) / 0.3)), { amp: 0.4, harm: 6, tilt: 0.8, env: e }); addNoise(d, 0, 3, { lp: 0.1, amp: 2, env: e }); addNoise(d, 0, 3, { hp: true, lp: 0.5, amp: 0.25, env: e }); }) },
+    'Y': { name: 'ウインカー（カチカチ）', make: () => fx(2.4, d => { for (let k = 0; k < 6; k++) { const t0 = k * 0.4; add(d, t0, 0.02, K(k % 2 ? 1800 : 2200), { decay: 200, amp: 0.35, attack: 0.0003 }); add(d, t0, 0.09, K(k % 2 ? 420 : 480), { decay: 32, amp: 1, attack: 0.001 }); add(d, t0, 0.07, K(k % 2 ? 1260 : 1440), { decay: 45, amp: 0.3, attack: 0.001 }); addNoise(d, t0, 0.015, { hp: true, decay: 300, amp: 0.25 }); } }) },
+    'U': { name: '急ブレーキ（キキーッ）', make: () => fx(1.6, d => { const e = t => Math.min(1, t / 0.05) * Math.min(1, (1.5 - t) / 0.25); add(d, 0, 1.5, t => 1900 + 120 * Math.sin(2 * Math.PI * 23 * t), { amp: 0.4, env: e, wave: 'tri' }); add(d, 0, 1.5, t => 3800 + 240 * Math.sin(2 * Math.PI * 23 * t), { amp: 0.15, env: e }); addNoise(d, 0, 1.5, { hp: true, lp: 0.5, amp: 0.4, env: e }); }) },
+    'I': { name: 'ドアを閉める（バタン）', make: () => fx(0.6, d => { add(d, 0, 0.4, glide(110, 60, 0.06), { decay: 14 }); add(d, 0, 0.25, glide(330, 200, 0.04), { decay: 22, amp: 0.6 }); add(d, 0, 0.15, K(720), { decay: 40, amp: 0.25 }); addNoise(d, 0, 0.12, { lp: 0.45, decay: 45, amp: 1.2 }); }) },
+    'O': { name: 'パトカー（ウーウー）', make: () => fx(3.6, d => horn(d, 0, 3.6, t => 650 + 300 * (0.5 - 0.5 * Math.cos(2 * Math.PI * t / 1.8)), { amp: 0.6, harm: 4, tilt: 1.5, env: fadeIO(3.6, 0.1, 0.3) })) },
+    'P': { name: 'バイクの通過', make: () => fx(2.6, d => { const e = swell(2.6, 0.45, 2.5); horn(d, 0, 2.6, t => t < 1.17 ? 230 + 30 * t : 200 - 30 * Math.min(1, (t - 1.17) / 0.25), { amp: 0.35, harm: 10, tilt: 0.6, env: e }); addNoise(d, 0, 2.6, { lp: 0.2, amp: 1, env: e }); }) },
+    // A〜L：飛行機
+    'A': { name: 'ジェット機の通過', make: () => fx(4.0, d => { const e = swell(4, 0.4, 1.6); addNoise(d, 0, 4, { lp: 0.04, amp: 6, env: e }); addNoise(d, 0, 4, { hp: true, lp: 0.6, amp: 0.6, env: t => e(t) * (t < 1.6 ? 1 : 0.5) }); add(d, 0, 4, t => t < 1.6 ? 2600 : 2600 - 900 * Math.min(1, (t - 1.6) / 0.4), { amp: 0.04, env: e }); }) },
+    'S': { name: '離陸（ゴォー）', make: () => fx(4.0, d => { const e = t => Math.min(1, t / 2.5) * Math.min(1, (4 - t) / 0.8); addNoise(d, 0, 4, { lp: 0.04, amp: 6, env: e }); addNoise(d, 0, 4, { hp: true, lp: 0.4, amp: 0.4, env: e }); add(d, 0, 4, glide(900, 2400, 3.5), { amp: 0.05, env: e }); }) },
+    'D': { name: 'プロペラ機', make: () => fx(4.0, d => { const e = swell(4, 0.5, 1.5); horn(d, 0, 4, t => 110 - 15 * t / 4, { amp: 0.4, harm: 8, tilt: 0.7, env: t => e(t) * (0.6 + 0.4 * Math.sin(2 * Math.PI * 24 * t)) }); addNoise(d, 0, 4, { lp: 0.1, amp: 1.5, env: e }); }) },
+    'F': { name: 'ヘリコプター', make: () => fx(3.5, d => { const e = fadeIO(3.5, 0.5, 0.6); for (let t = 0; t < 3.5; t += 1 / 11) { addNoise(d, t, 0.06, { lp: 0.08, decay: 30, amp: 3 * e(t) }); add(d, t, 0.06, glide(80, 55, 0.04), { decay: 35, amp: 0.6 * e(t) }); } addNoise(d, 0, 3.5, { hp: true, lp: 0.5, amp: 0.15, env: e }); }) },
+    'G': { name: '機内チャイム（ポーン）', make: () => fx(2.5, d => { for (const [r, a] of [[1, 1], [2, 0.3], [3, 0.1]]) add(d, 0, 2.5, K(587 * r), { amp: a, decay: 1.6 + r * 0.5, attack: 0.003 }); }) },
+    'H': { name: 'アナウンス（ポンポーン）', make: () => fx(2.4, d => { for (const [t0, f] of [[0, 523], [0.45, 659]]) for (const [r, a] of [[1, 1], [2, 0.25]]) add(d, t0, 1.9, K(f * r), { amp: a, decay: 1.8 + r * 0.6, attack: 0.003, wave: 'tri' }); }) },
+    'J': { name: '着陸（キュッ）', make: () => fx(2.6, d => { add(d, 0, 0.25, glide(1300, 900, 0.2), { amp: 0.5, decay: 8 }); addNoise(d, 0, 0.25, { hp: true, decay: 12, amp: 0.4 }); add(d, 0.35, 0.2, glide(1250, 850, 0.18), { amp: 0.35, decay: 10 }); addNoise(d, 0, 2.6, { lp: 0.04, amp: 4, env: t => Math.min(1, t / 0.1) * Math.exp(-t * 0.9) }); }) },
+    'K': { name: '機内の音（ゴー）', make: () => fx(4.0, d => { const e = fadeIO(4, 0.8, 0.8); addNoise(d, 0, 4, { lp: 0.025, amp: 6, env: e }); addNoise(d, 0, 4, { lp: 0.2, amp: 0.2, env: e }); }) },
+    'L': { name: 'ジェットエンジン始動（キーン）', make: () => fx(4.0, d => { const e = t => Math.min(1, t / 0.8) * Math.min(1, (4 - t) / 0.6); add(d, 0, 4, glide(300, 3200, 3.2), { amp: 0.35, env: e }); add(d, 0, 4, glide(600, 6400, 3.2), { amp: 0.08, env: e }); addNoise(d, 0, 4, { lp: 0.05, amp: 3, env: t => e(t) * Math.min(1, t / 3) }); }) },
+    // Z〜M：船・自転車・そのほか
+    'Z': { name: '船の汽笛（ボー）', make: () => fx(3.0, d => horn(d, 0, 2.8, K(98), { amp: 0.7, harm: 10, tilt: 0.8, env: fadeIO(2.8, 0.15, 0.5) })) },
+    'X': { name: '自転車のベル（チリン）', make: () => fx(1.6, d => { for (const t0 of [0, 0.22]) for (const [r, a] of [[1, 1], [1.5, 0.5], [2.7, 0.3]]) add(d, t0, 1.3, K(2800 * r * (1 + 0.004 * Math.sin(2 * Math.PI * 9 * t0))), { amp: a, decay: 4 + r, attack: 0.0005 }); }) },
+    'C': { name: '消防車の鐘（カンカン）', make: () => fx(2.6, d => { for (let k = 0; k < 7; k++) for (const [r, a] of [[1, 1], [2.75, 0.5], [5.2, 0.2]]) add(d, k * 0.33, 0.33, K(1450 * r), { amp: a, decay: 9, attack: 0.0005 }); }) },
+    'V': { name: '停車ボタン（ピンポン）', make: () => fx(1.2, d => { add(d, 0, 0.3, K(1175), { wave: 'tri', decay: 6 }); add(d, 0.22, 0.9, K(880), { wave: 'tri', decay: 4 }); }) },
+    'B': { name: 'SL（シュッシュッ）', make: () => fx(3.2, d => { for (let k = 0; k < 8; k++) { addNoise(d, k * 0.4, 0.3, { lp: 0.18, amp: k % 2 ? 0.7 : 1.1, env: t => Math.min(1, t / 0.02) * Math.exp(-t * 9) }); addNoise(d, k * 0.4, 0.2, { hp: true, lp: 0.35, amp: k % 2 ? 0.15 : 0.25, env: t => Math.exp(-t * 14) }); } }) },
+    'N': { name: '汽笛（ポッポー）', make: () => fx(2.0, d => { const w = (t0, len) => { add(d, t0, len, t => 880 * (1 + 0.01 * Math.sin(2 * Math.PI * 6 * t)), { amp: 0.6, env: fadeIO(len, 0.04, 0.1) }); add(d, t0, len, K(1320), { amp: 0.25, env: fadeIO(len, 0.04, 0.1) }); addNoise(d, t0, len, { hp: true, lp: 0.5, amp: 0.1, env: fadeIO(len, 0.04, 0.1) }); };
+        w(0, 0.25); w(0.35, 1.3); }) },
+    'M': { name: 'ロケット発射', make: () => fx(4.0, d => { const e = t => Math.min(1, t / 1.2) * Math.min(1, (4 - t) / 1); addNoise(d, 0, 4, { lp: 0.02, amp: 8, env: e }); addNoise(d, 0, 4, { lp: 0.15, amp: 0.7, env: t => e(t) * (0.7 + 0.3 * Math.random()) }); }) },
+  };
+  const VEH_LV = { K: -4, '4': -1, A: -1, S: -1, M: -1, W: -2 }; // 背景の音（機内の音など）は少し小さめ
+  const VEH_LEVELED = Object.fromEntries(Object.entries(VEH).map(([k, v]) => [k, { name: v.name, make: () => levelize(v.make(), VEH_LV[k] || 0) }]));
 
   const TEMPLATES = {
     standard: {
@@ -901,6 +978,11 @@
       def: SFX_LEVELED,
       rhythm: { preset: 'four', rows: ['KeyN', 'Digit0', 'KeyA', 'KeyG'] }, // 木魚・ポン・時計・水滴
     },
+    vehicle: {
+      name: '乗り物セット（電車・自動車・飛行機）',
+      def: VEH_LEVELED,
+      rhythm: { preset: 'eight', rows: ['KeyI', 'KeyR', 'KeyY', 'KeyV'] }, // バタン・クラクション・ウインカー・停車ボタン
+    },
     empty: {
       name: '空っぽ（自分の音を入れていく）',
       def: Object.fromEntries(LABELS.map(k => [k, { name: '', make: () => null }])),
@@ -959,6 +1041,25 @@
   const keyFor = (prof, code) => prof ? prof + '|' + code : code;
   const curProfTmpl = () => { const x = profiles.find(x => x.id === curProf); return x && TEMPLATES[x.tmpl] ? x.tmpl : 'standard'; };
   // 今のプロファイルのテンプレートの音に、全部のパッドを戻す（保存した音はこのあと loadAll で上書き）
+  // 音のセットを、少しずつ（画面を止めずに）作っておく。スマホでも固まらないように
+  let switchToken = 0;     // プロファイルを切り替えるたびに増える番号（古い切り替えの続きを止めるため）
+  let padsLoading = true;  // 音のセットや保存した音を読みこみ中は、パッドの変更を保存しない（別のプロファイルに書かないように）
+  async function prepareTemplate(id, token = switchToken) {
+    const t = TEMPLATES[id]; if (!t) return;
+    const c = (defaultBufs[id] = defaultBufs[id] || []);
+    const todo = LABELS.map((_, i) => i).filter(i => c[i] === undefined);
+    if (!todo.length) return;
+    const t0 = performance.now();
+    let n = 0;
+    for (const i of todo) {
+      if (c[i] === undefined) c[i] = (t.def[LABELS[i]] || { make: () => null }).make() || null;
+      n++;
+      if (token === switchToken) setMsg('音を準備しています… ' + n + ' / ' + todo.length);
+      await new Promise(r => setTimeout(r, 0));
+    }
+    if (token === switchToken) setMsg('');
+    diag.info('音のセットを準備', { tmpl: id, n: todo.length, ms: Math.round(performance.now() - t0) });
+  }
   function resetPadsToTemplate() {
     curTmplId = curProfTmpl();
     pads.forEach((p, i) => Object.assign(p, { name: curDef(i).name, ...defaultSettings(), blob: null, buffer: defaultBuffer(i), peaks: null }));
@@ -987,7 +1088,7 @@
     } catch (e) { diag.warn('保存できませんでした', e); }
   }
   const saveTimers = {};
-  function saveLater(i) { clearTimeout(saveTimers[i]); saveTimers[i] = setTimeout(() => { delete saveTimers[i]; savePad(i); }, 300); }
+  function saveLater(i) { if (padsLoading) return; clearTimeout(saveTimers[i]); saveTimers[i] = setTimeout(() => { delete saveTimers[i]; savePad(i); }, 300); }
   // まだ書きこんでいない変更を、今すぐ書きこむ
   // ページを閉じる・別のアプリに切り替えるときも、待っている保存をすぐ書きこむ（直前の変更が消えないように）
   // ページが消える直前は「待つ」ひまがないので、その場で書きこみを始める
@@ -1649,7 +1750,7 @@
     }
     profiles.push({ id, name, tmpl: t });
     diag.info('プロファイル作成', { how: profAction, tmpl: t });
-    await switchProfile(id);
+    if (!(await switchProfile(id))) return;
     setMsg(profAction === 'copy' ? '「' + name + '」を作りました（今の内容をコピー）。'
       : '「' + name + '」を作りました（最初の構成：' + TEMPLATES[t].name + '）。');
   });
@@ -1682,13 +1783,20 @@
   prof.sel.addEventListener('change', async () => {
     const id = prof.sel.value;
     prof.sel.blur(); // 切り替えたあと、すぐキーで鳴らせるように
-    await switchProfile(id);
+    if (!(await switchProfile(id))) return;
     setMsg('プロファイル「' + curProfName() + '」に切り替えました。');
   });
   async function switchProfile(id) {
+    const token = ++switchToken;
     stopAll();
     // 切り替える前に、まだ保存していない変更を書きこむ
     await flushSaves();
+    // 新しいプロファイルの音のセットを先に作っておく（その間は、今のプロファイルのまま使える）
+    const pf = profiles.find(x => x.id === id);
+    await prepareTemplate(pf && TEMPLATES[pf.tmpl] ? pf.tmpl : 'standard', token);
+    if (token !== switchToken || !profiles.some(x => x.id === id)) return false; // 準備の間に、別の切り替えや削除があった
+    await flushSaves();
+    padsLoading = true;
     curProf = id;
     curTmplId = curProfTmpl();
     diag.info('プロファイル切り替え', { tmpl: curTmplId, n: profiles.length });
@@ -1698,8 +1806,11 @@
     pads.forEach((_, i) => drawPad(i));
     drawPanel();
     await loadAll();
+    if (token !== switchToken) return false;
     drawPanel();
     if (typeof loadRhythm === 'function') { stopRhythm(); loadRhythm(); } // リズムもプロファイルごと
+    padsLoading = false;
+    return true;
   }
   renderProfiles();
   window.addEventListener('resize', () => drawPanel());
@@ -1748,7 +1859,7 @@
     } catch (_) {}
     renderRhythm();
   }
-  function saveRhythm() { try { localStorage.setItem(rhythmLsKey(), JSON.stringify(rs)); } catch (_) {} }
+  function saveRhythm() { if (padsLoading) return; try { localStorage.setItem(rhythmLsKey(), JSON.stringify(rs)); } catch (_) {} }
 
   const rui = { play: $('rPlay'), preset: $('rPreset'), bpm: $('rBpm'), bpmV: $('rBpmV'), grid: $('rGrid') };
   for (const [id, pr] of Object.entries(PRESETS)) {
@@ -2154,11 +2265,21 @@
   $('masterVol').addEventListener('input', e => { master.gain.value = parseFloat(e.target.value); });
   $('stopAll').addEventListener('click', () => { stopAll(); stopRhythm(); });
 
-  resetPadsToTemplate();
   pads.forEach((_, i) => drawPad(i));
   padEls[selected].classList.add('sel');
   drawPanel();
-  loadAll().then(drawPanel);
+  // 今のプロファイルの音のセットを（画面を止めずに）作ってから、保存した音を読みこむ
+  const bootToken = switchToken;
+  prepareTemplate(curTmplId, bootToken).then(async () => {
+    if (bootToken !== switchToken) return; // 準備中に切り替えた（切り替えた側で読みこむ）
+    resetPadsToTemplate();
+    pads.forEach((_, i) => drawPad(i));
+    drawPanel();
+    await loadAll();
+    if (bootToken !== switchToken) return;
+    drawPanel();
+    padsLoading = false;
+  });
   diag.info('準備完了', { sampleRate: ctx.sampleRate, state: ctx.state, tmpl: curTmplId, profiles: profiles.length });
   $('diagBox').addEventListener('toggle', () => diag.show());
   $('diagClear').addEventListener('click', () => diag.clear());
