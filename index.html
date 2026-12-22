@@ -50,6 +50,8 @@
   .profbar .inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .profbar .inline[hidden] { display: none; }
   .profbar .ask { color: var(--accent); font-size: 14px; }
+  #profTmplBox { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--sub); }
+  #profTmplBox[hidden] { display: none; }
   button.danger { border-color: var(--accent); color: var(--accent); }
 
   /* 鳴っている音のシークバー（横いっぱいに長く） */
@@ -171,6 +173,9 @@
   </span>
   <span class="inline" id="profForm" hidden>
     <input type="text" id="profName" maxlength="20" placeholder="プロファイルの名前">
+    <label id="profTmplBox">最初の構成
+      <select id="profTmpl"></select>
+    </label>
     <button id="profOk">決定</button>
     <button id="profCancel">やめる</button>
   </span>
@@ -271,7 +276,7 @@
   <b>曲をキーに入れる</b>：パッドをクリックして選び「音のファイルを入れる」を押すか、曲のファイルをパッドへドラッグ＆ドロップします。長い音（8秒より長いもの）は自動で「曲向け」になり、キーを押すと再生、もう一度押すと止まります。別の曲キーを押すと前の曲は自動で止まります（「曲キーを重ねて鳴らす」をオンにすると重ねられます）。<br>
   <b>リズム（自動演奏）</b>：「パターン」を選んで「スタート」を押すと、ドラムが自動で鳴り続けます。その上でキーを叩いて遊べます。16マスの表をクリックして、自分のリズムも作れます（プロファイルごとに保存）。<kbd>スペース</kbd> でスタート／ストップ、<kbd>Esc</kbd> で全部止まります。<br>
   <b>シークバー</b>：キーボードの下の長いバーに、鳴っている音（曲があれば曲）の位置と時間、はじめ（緑）・おわり（赤）の位置が出ます。バーをクリック（指でなぞって離す）すると、その位置から鳴らします。<br>
-  <b>プロファイル</b>：音とキーの設定をまとめて「プロファイル」として保存できます。上の「プロファイル」で切り替え、「新しく作る」（最初の音から）・「複製する」（今の内容をコピー）で増やせます。<br>
+  <b>プロファイル</b>：音とキーの設定をまとめて「プロファイル」として保存できます。上の「プロファイル」で切り替えます。「新しく作る」では最初の構成（いつもの・ドラムセット・ピアノ・空っぽ）を選べます。「複製する」は今の内容をコピーします。「元の音に戻す」は、そのプロファイルの最初の構成の音に戻します。<br>
   <b>再生位置</b>：鳴っている間は、パッドと設定欄の波形に白い線で「今ここ」が出ます。3秒より長い音は、経過時間も出ます。<br>
   <b>設定は自動で保存</b>されます（このブラウザの中だけ）。次に開いたときもそのまま使えます。<kbd>Esc</kbd> でパッドの音を全部止めます。
 </div>
@@ -463,10 +468,130 @@
   };
   const DEFAULTS = LABELS.map(k => DEF[k]);
 
+  // ---------- プロファイルの「最初の構成」（テンプレート） ----------
+  function piano(f) {
+    return makeBuffer(1.6, (d, n) => {
+      for (let i = 0; i < n; i++) { const t = i / SR; let v = 0;
+        for (let h = 1; h <= 6; h++) v += Math.sin(2 * Math.PI * f * h * t) / Math.pow(h, 1.3) * Math.exp(-t * (1.2 + h * 0.9));
+        d[i] = v * Math.min(1, t * 400); }
+    });
+  }
+  function snare(f, toneDecay, noiseDecay, sec, noiseAmt) {
+    return makeBuffer(sec, (d, n) => {
+      let p = 0;
+      for (let i = 0; i < n; i++) { const t = i / SR, x = noise();
+        d[i] = Math.sin(2 * Math.PI * f * t) * Math.exp(-t * toneDecay) * 0.6 + (x - p) * noiseAmt * Math.exp(-t * noiseDecay); p = x; }
+    });
+  }
+  function clap(bursts, tail) {
+    return makeBuffer(0.5, (d, n) => {
+      let p = 0;
+      for (let i = 0; i < n; i++) { const t = i / SR; let e = 0;
+        for (let k = 0; k < bursts; k++) { const s0 = k * 0.011; if (t >= s0) e += Math.exp(-(t - s0) * 220); }
+        const s1 = bursts * 0.011; if (t >= s1) e += 0.8 * Math.exp(-(t - s1) * tail);
+        const x = noise(); d[i] = (x - p) * e; p = x; }
+    });
+  }
+  function ride() {
+    return makeBuffer(1.8, (d, n) => {
+      let p1 = 0, p2 = 0;
+      for (let i = 0; i < n; i++) { const t = i / SR, x = noise(), y = x - p1, z = y - p2; p1 = x; p2 = y;
+        d[i] = z * 0.35 * Math.exp(-t * 3) + (Math.sin(2 * Math.PI * 3150 * t) + 0.6 * Math.sin(2 * Math.PI * 4720 * t)) * 0.25 * Math.exp(-t * 4); }
+    });
+  }
+  function tambourine() {
+    return makeBuffer(0.35, (d, n) => {
+      let p1 = 0, p2 = 0;
+      for (let i = 0; i < n; i++) { const t = i / SR, x = noise(), y = x - p1, z = y - p2; p1 = x; p2 = y;
+        d[i] = z * (Math.exp(-t * 25) + 0.5 * (t > 0.03 ? Math.exp(-(t - 0.03) * 30) : 0)) * (0.7 + 0.3 * Math.sin(2 * Math.PI * 7000 * t)); }
+    });
+  }
+  const NOTE = { 'ド': 261.63, 'レ': 293.66, 'ミ': 329.63, 'ファ': 349.23, 'ソ': 392.00, 'ラ': 440.00, 'シ': 493.88 };
+  const SCALE = ['ド', 'レ', 'ミ', 'ファ', 'ソ', 'ラ', 'シ'];
+  const noteAt = (k, oct) => ({ name: SCALE[k % 7], f: NOTE[SCALE[k % 7]] * Math.pow(2, oct + Math.floor(k / 7)) });
+  const TEMPLATES = {
+    standard: {
+      name: 'いつもの（ドラム・音階・効果音いろいろ）',
+      def: DEF,
+      rhythm: { preset: 'eight', rows: ['KeyZ', 'KeyX', 'KeyC', 'KeyA'] },
+    },
+    drums: {
+      name: 'ドラムセット（太鼓・シンバルだけ）',
+      def: {
+        '1': { name: 'タム1（高）', make: () => sweep(330, 240, 15, 9, 0.45) },
+        '2': { name: 'タム2',       make: () => sweep(280, 200, 15, 8, 0.5) },
+        '3': { name: 'タム3',       make: () => sweep(230, 165, 15, 8, 0.5) },
+        '4': { name: 'タム4',       make: () => sweep(190, 135, 15, 7, 0.55) },
+        '5': { name: 'タム5',       make: () => sweep(155, 105, 15, 6, 0.6) },
+        '6': { name: 'タム6（低）', make: () => sweep(125, 82, 15, 5, 0.7) },
+        '7': { name: 'コンガ（高）', make: () => sweep(430, 340, 40, 14, 0.35) },
+        '8': { name: 'コンガ（低）', make: () => sweep(280, 210, 40, 11, 0.45) },
+        '9': { name: 'ボンゴ（高）', make: () => sweep(620, 520, 50, 20, 0.25) },
+        '0': { name: 'ボンゴ（低）', make: () => sweep(470, 390, 50, 17, 0.3) },
+        'Q': { name: 'ハイハット',       make: () => hiNoise(60, 0.12, 2) },
+        'W': { name: 'ハイハット（短）', make: () => hiNoise(110, 0.06, 2) },
+        'E': { name: 'ハーフオープン',   make: () => hiNoise(18, 0.3, 2) },
+        'R': { name: 'オープンハット',   make: () => hiNoise(7, 0.6, 2) },
+        'T': { name: 'シェイカー',       make: () => DEF['P'].make() },
+        'Y': { name: 'タンバリン',       make: () => tambourine() },
+        'U': { name: 'ライド',           make: () => ride() },
+        'I': { name: 'シンバル',         make: () => hiNoise(2.5, 2.2, 2) },
+        'O': { name: '逆シンバル',       make: () => DEF['B'].make() },
+        'P': { name: 'カウベル',         make: () => DEF['G'].make() },
+        'A': { name: 'スネア',           make: () => snare(185, 22, 14, 0.35, 0.5) },
+        'S': { name: 'スネア（高い）',   make: () => snare(260, 30, 18, 0.28, 0.55) },
+        'D': { name: 'スネア（太い）',   make: () => snare(150, 16, 9, 0.5, 0.6) },
+        'F': { name: '拍手',             make: () => clap(3, 16) },
+        'G': { name: '拍手（多め）',     make: () => clap(5, 10) },
+        'H': { name: 'リム',             make: () => DEF['F'].make() },
+        'J': { name: '指パッチン',       make: () => DEF['H'].make() },
+        'K': { name: 'ブラシ',           make: () => snare(200, 40, 6, 0.5, 0.35) },
+        'L': { name: 'ウッドブロック',   make: () => DEF['L'].make() },
+        'Z': { name: 'キック',           make: () => sweep(160, 48, 30, 6, 0.6) },
+        'X': { name: 'キック（重い）',   make: () => sweep(140, 40, 22, 4, 0.8) },
+        'C': { name: 'キック（軽い）',   make: () => sweep(200, 60, 40, 10, 0.35) },
+        'V': { name: 'キック（短い）',   make: () => sweep(180, 55, 45, 14, 0.25) },
+        'B': { name: '長い太鼓',         make: () => DEF['N'].make() },
+        'N': { name: '低いドーン',       make: () => DEF['O'].make() },
+        'M': { name: '上がる音',         make: () => DEF['M'].make() },
+      },
+      rhythm: { preset: 'eight', rows: ['KeyZ', 'KeyA', 'KeyQ', 'KeyF'] },
+    },
+    piano: {
+      name: 'ピアノ（ドレミの音階と和音）',
+      def: (() => {
+        const o = {};
+        // Z〜M：ドレミファソラシ、A〜L：その上のドから、Q〜P：低いドから
+        [...'ZXCVBNM'].forEach((k, n) => { const x = noteAt(n, 0); o[k] = { name: x.name, make: () => piano(x.f) }; });
+        [...'ASDFGHJKL'].forEach((k, n) => { const x = noteAt(n, 1); o[k] = { name: '高い' + x.name, make: () => piano(x.f) }; });
+        [...'QWERTYUIOP'].forEach((k, n) => { const x = noteAt(n, -1); o[k] = { name: (n < 7 ? '低い' : '') + x.name, make: () => piano(x.f) }; });
+        // 1〜0：よく使う和音
+        const ch = [['C（ドミソ）', [261.63, 329.63, 392.00]], ['Dm（レファラ）', [293.66, 349.23, 440.00]], ['Em（ミソシ）', [329.63, 392.00, 493.88]],
+          ['F（ファラド）', [349.23, 440.00, 523.25]], ['G（ソシレ）', [392.00, 493.88, 587.33]], ['Am（ラドミ）', [440.00, 523.25, 659.25]],
+          ['G7（ソシレファ）', [392.00, 493.88, 587.33, 698.46]], ['Cmaj7', [261.63, 329.63, 392.00, 493.88]], ['Fm（ファラ♭ド）', [349.23, 415.30, 523.25]], ['C（高い）', [523.25, 659.25, 783.99]]];
+        [...'1234567890'].forEach((k, n) => { o[k] = { name: ch[n][0], make: () => chord(ch[n][1]) }; });
+        return o;
+      })(),
+      rhythm: { preset: 'empty', rows: ['KeyZ', 'KeyC', 'KeyB', 'KeyA'] },
+    },
+    empty: {
+      name: '空っぽ（自分の音を入れていく）',
+      def: Object.fromEntries(LABELS.map(k => [k, { name: '', make: () => null }])),
+      rhythm: { preset: 'empty', rows: ['KeyZ', 'KeyX', 'KeyC', 'KeyA'] },
+    },
+  };
+  let curTmplId = 'standard'; // 今のプロファイルのテンプレート（プロファイルを読みこんだあとで決まる）
+  const tmpl = () => TEMPLATES[curTmplId] || TEMPLATES.standard;
+  const curDef = i => tmpl().def[LABELS[i]] || { name: '', make: () => null };
+
   // ---------- パッドの状態 ----------
   const defaultSettings = () => ({ vol: 1, pitch: 0, mode: 'oneshot', start: 0, end: 1 });
-  const defaultBufs = [];
-  const defaultBuffer = i => (defaultBufs[i] = defaultBufs[i] || DEFAULTS[i].make());
+  const defaultBufs = {}; // テンプレートごとに、作った音をとっておく
+  function defaultBuffer(i) {
+    const c = (defaultBufs[curTmplId] = defaultBufs[curTmplId] || []);
+    if (c[i] === undefined) c[i] = curDef(i).make() || null;
+    return c[i];
+  }
   const pads = DEFAULTS.map((def, i) => ({
     name: def.name, ...defaultSettings(), blob: null, buffer: defaultBuffer(i), peaks: null,
   }));
@@ -505,6 +630,13 @@
     try { localStorage.setItem(PROF_LS, JSON.stringify({ list: profiles, cur: curProf })); } catch (_) {}
   }
   const keyFor = (prof, code) => prof ? prof + '|' + code : code;
+  const curProfTmpl = () => { const x = profiles.find(x => x.id === curProf); return x && TEMPLATES[x.tmpl] ? x.tmpl : 'standard'; };
+  // 今のプロファイルのテンプレートの音に、全部のパッドを戻す（保存した音はこのあと loadAll で上書き）
+  function resetPadsToTemplate() {
+    curTmplId = curProfTmpl();
+    pads.forEach((p, i) => Object.assign(p, { name: curDef(i).name, ...defaultSettings(), blob: null, buffer: defaultBuffer(i), peaks: null }));
+  }
+  curTmplId = curProfTmpl(); // リズムなども、最初から今のプロファイルの構成で用意する
   // 保存された1行が、どのプロファイルのどのキーかを調べる
   function splitKey(k) {
     if (typeof k !== 'string') return null;
@@ -796,7 +928,8 @@
   const MODE_BADGE = { oneshot: '', gate: '押す間', loop: 'くり返し', toggle: '♪曲' };
   function drawPad(i) {
     const p = pads[i], el = padEls[i];
-    el.querySelector('.name').textContent = p.name || '（名前なし）';
+    el.querySelector('.name').textContent = p.buffer ? (p.name || '（名前なし）') : (p.name || '（空き）');
+    el.classList.toggle('empty', !p.buffer);
     el.querySelector('.badge').textContent = MODE_BADGE[p.mode] || '';
     drawWave(el.querySelector('canvas'), p, cssColor(i));
     if (i === selected) drawPanel();
@@ -828,7 +961,7 @@
     ui.vPitch.textContent = p.pitch === 0 ? 'そのまま' : (p.pitch > 0 ? '+' : '') + p.pitch + '（半音）';
     fitCanvas(ui.wave);
     drawWave(ui.wave, p, cssColor(selected), true);
-    $('resetBtn').disabled = !p.blob && p.name === DEFAULTS[selected].name && sameAsDefault(p);
+    $('resetBtn').disabled = !p.blob && p.name === curDef(selected).name && sameAsDefault(p);
   }
   function sameAsDefault(p) { const d = defaultSettings(); return Object.keys(d).every(k => p[k] === d[k]); }
   function setMsg(t, err) { ui.msg.textContent = t || ''; ui.msg.classList.toggle('err', !!err); }
@@ -897,7 +1030,7 @@
   $('resetBtn').addEventListener('click', () => {
     const i = selected;
     stopVoice(i);
-    Object.assign(pads[i], { name: DEFAULTS[i].name, ...defaultSettings(), blob: null, buffer: defaultBuffer(i) });
+    Object.assign(pads[i], { name: curDef(i).name, ...defaultSettings(), blob: null, buffer: defaultBuffer(i) });
     drawPad(i); savePad(i);
     setMsg(LABELS[i] + ' を元の音に戻しました。');
   });
@@ -1159,8 +1292,14 @@
     prof.sel.disabled = mode !== 'btns';
   }
   function curProfName() { return (profiles.find(x => x.id === curProf) || {}).name || ''; }
+  const tmplSel = $('profTmpl');
+  for (const [id, t] of Object.entries(TEMPLATES)) {
+    const o = document.createElement('option'); o.value = id; o.textContent = t.name; tmplSel.appendChild(o);
+  }
   function openForm(action, value) {
     profAction = action;
+    $('profTmplBox').hidden = action !== 'new'; // 最初の構成は「新しく作る」ときだけ選ぶ
+    if (action === 'new') tmplSel.value = 'standard';
     showProfMode('form');
     prof.name.value = value;
     prof.name.focus(); prof.name.select();
@@ -1198,9 +1337,15 @@
         });
       } catch (e) { setMsg('複製できませんでした。', true); return; }
     }
-    profiles.push({ id, name });
+    const t = profAction === 'copy' ? curProfTmpl() : (TEMPLATES[tmplSel.value] ? tmplSel.value : 'standard');
+    if (profAction === 'copy') {
+      // リズムも一緒に写す
+      try { const r = localStorage.getItem(rhythmLsKey()); if (r) localStorage.setItem('kbd-sampler-rhythm|' + id, r); } catch (_) {}
+    }
+    profiles.push({ id, name, tmpl: t });
     await switchProfile(id);
-    setMsg(profAction === 'copy' ? '「' + name + '」を作りました（今の内容をコピー）。' : '「' + name + '」を作りました（最初の音から始まります）。');
+    setMsg(profAction === 'copy' ? '「' + name + '」を作りました（今の内容をコピー）。'
+      : '「' + name + '」を作りました（最初の構成：' + TEMPLATES[t].name + '）。');
   });
   $('profDel').addEventListener('click', () => {
     if (profiles.length <= 1) return;
@@ -1237,8 +1382,9 @@
     // 切り替える前に、まだ保存していない変更を書きこむ
     await flushSaves();
     curProf = id;
+    curTmplId = curProfTmpl();
     saveProfiles(); renderProfiles();
-    pads.forEach((p, i) => Object.assign(p, { name: DEFAULTS[i].name, ...defaultSettings(), blob: null, buffer: defaultBuffer(i), peaks: null }));
+    resetPadsToTemplate();
     seekIdx = -1; seekPos = 0; drawSeek();
     pads.forEach((_, i) => drawPad(i));
     drawPanel();
@@ -1264,15 +1410,15 @@
     shuffle:{ name: 'はねるリズム', bpm: 110, rows: ['x.....x.x.......', '....x.......x...', 'x..x.xx..x.xx..x', '................'] },
     empty:  { name: '空っぽ（自分で作る）', bpm: 100, rows: ['................', '................', '................', '................'] },
   };
-  const ROW_KEYS = ['KeyZ', 'KeyX', 'KeyC', 'KeyA']; // キック・スネア・ハイハット・拍手
+  const rowKeys = () => tmpl().rhythm.rows; // テンプレートごとの、キック・スネア・ハイハット・拍手にあたるキー
   const rhythmLsKey = () => 'kbd-sampler-rhythm' + (curProf ? '|' + curProf : '');
   function presetState(id) {
     const pr = PRESETS[id];
-    return { preset: id, bpm: pr.bpm, rows: ROW_KEYS.map((code, r) => ({ code, cells: pat(pr.rows[r]) })) };
+    return { preset: id, bpm: pr.bpm, rows: rowKeys().map((code, r) => ({ code, cells: pat(pr.rows[r]) })) };
   }
-  let rs = presetState('eight');
+  let rs = presetState(tmpl().rhythm.preset);
   function loadRhythm() {
-    rs = presetState('eight');
+    rs = presetState(tmpl().rhythm.preset);
     try {
       const v = JSON.parse(localStorage.getItem(rhythmLsKey()) || 'null');
       if (v && Array.isArray(v.rows) && v.rows.length) {
@@ -1280,7 +1426,7 @@
           preset: typeof v.preset === 'string' ? v.preset : 'custom',
           bpm: Math.min(200, Math.max(60, +v.bpm || 100)),
           rows: v.rows.slice(0, 8).map((r, k) => ({
-            code: codeToIndex[r.code] !== undefined ? r.code : ROW_KEYS[k % ROW_KEYS.length],
+            code: codeToIndex[r.code] !== undefined ? r.code : rowKeys()[k % rowKeys().length],
             cells: Array.from({ length: STEPS }, (_, n) => !!(r.cells && r.cells[n])),
           })),
         };
@@ -1454,6 +1600,7 @@
   $('masterVol').addEventListener('input', e => { master.gain.value = parseFloat(e.target.value); });
   $('stopAll').addEventListener('click', () => { stopAll(); stopRhythm(); });
 
+  resetPadsToTemplate();
   pads.forEach((_, i) => drawPad(i));
   padEls[selected].classList.add('sel');
   drawPanel();
