@@ -693,6 +693,53 @@
     'N': { name: '木魚（ポク）', make: () => fx(0.35, d => { add(d, 0, 0.3, glide(820, 700, 0.03), { decay: 28, attack: 0.001 }); add(d, 0, 0.1, K(1650), { decay: 60, amp: 0.3 }); }) },
     'M': { name: '口笛（ヒュー）', make: () => fx(1.0, d => { const g = glide(700, 2100, 0.7); add(d, 0, 0.9, t => g(t) * (1 + 0.015 * Math.sin(2 * Math.PI * 6 * t)), { amp: 0.7, attack: 0.05, decay: 0.5 }); }) },
   };
+  // ---------- 効果音の音量をそろえる ----------
+  // 波の高さ（ピーク）ではなく「耳で聞いた大きさ」（ラウドネス。放送で使う K 特性で、0.2秒ごとの一番大きいところ）をそろえる。
+  // 耳は高い音を大きく感じ、低い音を小さく感じるので、その分を計算に入れる。
+  function biquad(d, b0, b1, b2, a0, a1, a2) {
+    const o = new Float32Array(d.length); let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    for (let i = 0; i < d.length; i++) { const x = d[i], y = (b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2) / a0; x2 = x1; x1 = x; y2 = y1; y1 = y; o[i] = y; }
+    return o;
+  }
+  function kWeight(d) {
+    const A = Math.pow(10, 4 / 40); let w = 2 * Math.PI * 1681.97 / SR, c = Math.cos(w), al = Math.sin(w) / (2 * 0.7071), sq = 2 * Math.sqrt(A) * al;
+    const o = biquad(d, A * ((A + 1) + (A - 1) * c + sq), -2 * A * ((A - 1) + (A + 1) * c), A * ((A + 1) + (A - 1) * c - sq), (A + 1) - (A - 1) * c + sq, 2 * ((A - 1) - (A + 1) * c), (A + 1) - (A - 1) * c - sq);
+    w = 2 * Math.PI * 38.13 / SR; c = Math.cos(w); al = Math.sin(w) / (2 * 0.5);
+    return biquad(o, (1 + c) / 2, -(1 + c), (1 + c) / 2, 1 + al, -2 * c, 1 - al);
+  }
+  function loudness(d) {
+    const k = kWeight(d), W = Math.min(k.length, Math.floor(0.2 * SR)), H = Math.floor(0.05 * SR);
+    let best = 0;
+    for (let a = 0; a + W <= k.length; a += H) { let s = 0; for (let i = a; i < a + W; i++) s += k[i] * k[i]; best = Math.max(best, s / W); }
+    return -0.691 + 10 * Math.log10(best + 1e-12);
+  }
+  const SFX_TARGET = -12; // そろえる大きさ（LUFS）
+  // 聞こえ方の役割による調整（dB）：雨・風など背景の音は少し小さく、時計・足音などの小さな物音もやや控えめに
+  const SFX_LV = { A: -1, J: -1, Z: -4, L: -4, X: -2, '5': -2, T: -1 };
+  function levelize(buf, off) {
+    if (!buf) return buf;
+    const d = buf.getChannelData(0), n = d.length;
+    if (!n) return buf;
+    const CEIL = 0.95;
+    let peak = 0; for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(d[i]));
+    if (!peak) return buf;
+    // 上げすぎない：波の山が天井をこえる分は 4dB まで（それ以上は、音のアタックがつぶれるので上げない）
+    const headroom = 20 * Math.log10(CEIL / peak);
+    const gdb = Math.min(SFX_TARGET + off - loudness(d), headroom + 4);
+    const g = Math.pow(10, gdb / 20);
+    for (let i = 0; i < n; i++) d[i] *= g;
+    if (peak * g <= CEIL) return buf;
+    // 天井をこえる山だけ、少し前から音量をなめらかに下げて、あとでゆっくり戻す（先読みリミッター）
+    const L = Math.max(1, Math.floor(0.002 * SR)), REL = 1 / Math.floor(0.05 * SR);
+    const env = new Float32Array(n);
+    let a = 1;
+    for (let i = n - 1; i >= 0; i--) { const x = Math.abs(d[i]); const req = x > CEIL ? CEIL / x : 1; a = Math.min(req, a + 1 / L); env[i] = a; }
+    let r = 1;
+    for (let i = 0; i < n; i++) { r = Math.min(env[i], r + REL); d[i] *= r; }
+    return buf;
+  }
+  const SFX_LEVELED = Object.fromEntries(Object.entries(SFX).map(([k, v]) => [k, { name: v.name, make: () => levelize(v.make(), SFX_LV[k] || 0) }]));
+
   const TEMPLATES = {
     standard: {
       name: 'いつもの（ドラム・音階・効果音いろいろ）',
@@ -760,7 +807,7 @@
     },
     sfx: {
       name: '効果音セット（クイズ・ゲーム・身のまわり）',
-      def: SFX,
+      def: SFX_LEVELED,
       rhythm: { preset: 'four', rows: ['KeyN', 'Digit0', 'KeyA', 'KeyG'] }, // 木魚・ポン・時計・水滴
     },
     empty: {
