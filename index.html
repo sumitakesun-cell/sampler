@@ -89,7 +89,10 @@
   .pad .pos { position: absolute; right: 4px; bottom: 3px; font-size: 11px; font-variant-numeric: tabular-nums; background: rgba(0,0,0,.6);
     color: #fff; padding: 0 4px; border-radius: 4px; display: none; }
   .pad.on .pos.long { display: block; }
-  .wavebox { position: relative; }
+  .wavebox { position: relative; touch-action: none; cursor: ew-resize; }
+  #wave { height: 110px; }
+  #pStart { accent-color: #3ecf8e; } #pEnd { accent-color: #ff5a4e; }
+  .wavehint { font-size: 12px; color: var(--sub); margin: 4px 0 0; }
   .wavebox .head { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; display: none; box-shadow: 0 0 4px rgba(255,255,255,.8); }
   .wavebox .wavepos { position: absolute; right: 6px; top: 4px; font-size: 12px; font-variant-numeric: tabular-nums; background: rgba(0,0,0,.6);
     padding: 0 6px; border-radius: 4px; display: none; }
@@ -182,13 +185,14 @@
       <i class="head" id="waveHead"></i>
       <span class="wavepos" id="wavePos"></span>
     </div>
+    <p class="wavehint">波形の上で、緑（はじめ）・赤（おわり）の線をつかんで動かせます。</p>
     <div class="rows">
     <div class="row">
-      <label for="pStart">はじめ（鳴らし始める位置）<span id="vStart"></span></label>
+      <label for="pStart"><span><b class="dot" style="color:#3ecf8e">●</b> はじめ（鳴らし始める位置）</span><span id="vStart"></span></label>
       <input type="range" id="pStart" min="0" max="1" step="0.001">
     </div>
     <div class="row">
-      <label for="pEnd">おわり（鳴らし終わる位置）<span id="vEnd"></span></label>
+      <label for="pEnd"><span><b class="dot" style="color:#ff5a4e">●</b> おわり（鳴らし終わる位置）</span><span id="vEnd"></span></label>
       <input type="range" id="pEnd" min="0" max="1" step="0.001">
     </div>
     <div class="row">
@@ -225,7 +229,7 @@
 <div class="help">
   <b>使い方</b>：画面のパッドは、キーボードと同じ並びです（<kbd>1</kbd>〜<kbd>0</kbd>・<kbd>Q</kbd>〜<kbd>P</kbd>・<kbd>A</kbd>〜<kbd>L</kbd>・<kbd>Z</kbd>〜<kbd>M</kbd> の36個）。キーを押すと同じ文字のパッドが鳴ります（日本語入力のままでも鳴ります）。パッドをクリック・タップしても鳴ります。<br>
   <b>曲をキーに入れる</b>：パッドをクリックして選び「音のファイルを入れる」を押すか、曲のファイルをパッドへドラッグ＆ドロップします。長い音（8秒より長いもの）は自動で「曲向け」になり、キーを押すと再生、もう一度押すと止まります。別の曲キーを押すと前の曲は自動で止まります（「曲キーを重ねて鳴らす」をオンにすると重ねられます）。<br>
-  <b>シークバー</b>：キーボードの下の長いバーに、鳴っている音（曲があれば曲）の位置と時間が出ます。バーをクリック（指でなぞって離す）すると、その位置から鳴らします。<br>
+  <b>シークバー</b>：キーボードの下の長いバーに、鳴っている音（曲があれば曲）の位置と時間、はじめ（緑）・おわり（赤）の位置が出ます。バーをクリック（指でなぞって離す）すると、その位置から鳴らします。<br>
   <b>プロファイル</b>：音とキーの設定をまとめて「プロファイル」として保存できます。上の「プロファイル」で切り替え、「新しく作る」（最初の音から）・「複製する」（今の内容をコピー）で増やせます。<br>
   <b>再生位置</b>：鳴っている間は、パッドと設定欄の波形に白い線で「今ここ」が出ます。3秒より長い音は、経過時間も出ます。<br>
   <b>設定は自動で保存</b>されます（このブラウザの中だけ）。次に開いたときもそのまま使えます。<kbd>Esc</kbd> でパッドの音を全部止めます。
@@ -694,17 +698,51 @@
     p.peaks[w] = out;
     return out;
   }
-  function drawWave(canvas, p, color) {
+  const MARK_START = '#3ecf8e', MARK_END = '#ff5a4e'; // はじめ＝緑、おわり＝赤
+  // 画面の大きさに合わせて、くっきり描けるようにキャンバスの大きさをそろえる
+  function fitCanvas(canvas) {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = Math.max(100, Math.round(canvas.clientWidth * dpr)), h = Math.max(40, Math.round(canvas.clientHeight * dpr));
+    if (canvas.clientWidth && (canvas.width !== w || canvas.height !== h)) { canvas.width = w; canvas.height = h; }
+    return dpr;
+  }
+  // marks を true にすると、はじめ・おわりの線と文字も描く
+  function drawWave(canvas, p, color, marks) {
     const c = canvas.getContext('2d');
     const w = canvas.width, h = canvas.height;
     c.clearRect(0, 0, w, h);
     if (!p.buffer) return;
     const pk = getPeaks(p, w);
     const s = Math.min(p.start, p.end) * w, e = Math.max(p.start, p.end) * w;
+    if (marks) {
+      // 鳴らす範囲だけ、少し明るい地にする
+      c.fillStyle = 'rgba(255,255,255,0.07)';
+      c.fillRect(s, 0, e - s, h);
+    }
     for (let x = 0; x < w; x++) {
       const v = pk[x] * h * 0.48;
-      c.fillStyle = (x >= s && x <= e) ? color : '#3a3f4d';
+      c.fillStyle = (x >= s && x <= e) ? color : (marks ? '#2a2e38' : '#3a3f4d');
       c.fillRect(x, h / 2 - v, 1, Math.max(1, v * 2));
+    }
+    if (marks) {
+      const k = h / 80; // 文字や線の太さの目安
+      const lw = Math.max(2, Math.round(2 * k));
+      const flag = (x, col, text, right) => {
+        c.fillStyle = col;
+        c.fillRect(Math.round(x - lw / 2), 0, lw, h);
+        c.font = `bold ${Math.round(12 * k)}px -apple-system, "Hiragino Sans", sans-serif`;
+        const tw = c.measureText(text).width + 10 * k, th = 18 * k;
+        // 文字の札は、線の内側（鳴らす範囲の側）に出す。はみ出すときは反対側へ
+        let bx = right ? x - tw : x;
+        if (bx < 0) bx = 0; if (bx + tw > w) bx = w - tw;
+        const by = right ? h - th : 0; // はじめは上、おわりは下に出して重ならないようにする
+        c.fillRect(bx, by, tw, th);
+        c.fillStyle = '#111';
+        c.textBaseline = 'middle';
+        c.fillText(text, bx + 5 * k, by + th / 2 + k);
+      };
+      flag(s, MARK_START, 'はじめ', false);
+      flag(e, MARK_END, 'おわり', true);
     }
   }
   function cssColor(i) { return ['#6c8cff', '#b06cff', '#ffb347', '#ff5a7a'][PAD_ROW[i]]; }
@@ -740,7 +778,8 @@
     ui.vEnd.textContent = fmtSec(p.end);
     ui.vVol.textContent = Math.round(p.vol * 100) + '%';
     ui.vPitch.textContent = p.pitch === 0 ? 'そのまま' : (p.pitch > 0 ? '+' : '') + p.pitch + '（半音）';
-    drawWave(ui.wave, p, cssColor(selected));
+    fitCanvas(ui.wave);
+    drawWave(ui.wave, p, cssColor(selected), true);
     $('resetBtn').disabled = !p.blob && p.name === DEFAULTS[selected].name && sameAsDefault(p);
   }
   function sameAsDefault(p) { const d = defaultSettings(); return Object.keys(d).every(k => p[k] === d[k]); }
@@ -755,6 +794,34 @@
       drawPad(selected);
       saveLater(selected);
     });
+  }
+  // 波形の上で、はじめ・おわりの線を直接つかんで動かす（近いほうの線が動く）
+  {
+    const box = ui.wave.parentElement;
+    let drag = null;
+    const fracAt = e => { const r = ui.wave.getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); };
+    const apply = f => {
+      const p = pads[selected];
+      if (drag === 'start') p.start = Math.min(f, p.end - 0.001);
+      else p.end = Math.max(f, p.start + 0.001);
+      p.start = Math.max(0, p.start); p.end = Math.min(1, p.end);
+      drawPad(selected); saveLater(selected);
+    };
+    box.addEventListener('pointerdown', e => {
+      const p = pads[selected];
+      if (!p.buffer) return;
+      e.preventDefault();
+      const f = fracAt(e);
+      drag = Math.abs(f - p.start) <= Math.abs(f - p.end) ? 'start' : 'end';
+      // 2本が重なっているときは、動かす向きで決める
+      if (Math.abs(p.start - p.end) < 0.01) drag = f < p.start ? 'start' : 'end';
+      try { box.setPointerCapture(e.pointerId); } catch (_) {}
+      apply(f);
+    });
+    box.addEventListener('pointermove', e => { if (drag) apply(fracAt(e)); });
+    const end = () => { drag = null; };
+    box.addEventListener('pointerup', end);
+    box.addEventListener('pointercancel', end);
   }
   bindRange(ui.start, 'start', parseFloat);
   bindRange(ui.end, 'end', parseFloat);
@@ -980,15 +1047,15 @@
     $('seekKey').textContent = LABELS[seekIdx];
     $('seekName').textContent = p.name || '（名前なし）';
     // バーの幅に合わせて描く（くっきり見えるように）
-    const w = Math.max(200, Math.round(seekBar.clientWidth || 1200));
-    if (seekWave.width !== w) seekWave.width = w;
-    drawWave(seekWave, p, cssColor(seekIdx));
+    fitCanvas(seekWave);
+    drawWave(seekWave, p, cssColor(seekIdx), true);
   }
   function showSeekAt(pos, dur) {
     const f = dur > 0 ? Math.min(1, Math.max(0, pos / dur)) : 0;
     seekFill.style.width = (f * 100) + '%';
     seekHead.style.left = (f * 100) + '%';
-    $('seekTime').textContent = mmss(pos) + ' / ' + mmss(dur);
+    // 短い音は「0.23秒 / 0.60秒」、長い音は「0:05 / 3:20」で出す
+    $('seekTime').textContent = dur < 10 ? pos.toFixed(2) + '秒 / ' + dur.toFixed(2) + '秒' : mmss(pos) + ' / ' + mmss(dur);
   }
   function updateSeek() {
     if (seekIdx < 0) return;
@@ -1022,7 +1089,7 @@
   };
   seekBar.addEventListener('pointerup', seekEnd);
   seekBar.addEventListener('pointercancel', seekEnd);
-  window.addEventListener('resize', () => { if (seekIdx >= 0) drawSeek(); });
+  window.addEventListener('resize', () => { if (seekIdx >= 0) drawSeek(); drawPanel(); });
 
   // ---------- プロファイルの画面 ----------
   const prof = { sel: $('profSel'), btns: $('profBtns'), form: $('profForm'), name: $('profName'), ask: $('profAsk'), askText: $('profAskText') };
