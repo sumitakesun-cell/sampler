@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>キーボードサンプラー</title>
-<meta name="claude:search" content="パソコンのキーボードで音を鳴らすサンプラー。本物のキーボードと同じ並びの36個のパッド（1〜0・Q〜P・A〜L・Z〜M）に音が入っていて、キーを押すと鳴る。曲をキーに入れて、押すと再生・もう一度押すと止める使い方もでき、長いシークバーで位置を見たり動かしたりできる。音のセットをプロファイルとして保存して切り替えられる。自分の音のファイルやマイク録音を入れ、切り取り・音量・音の高さ・くり返しを設定できる。ドラムパッドやMPCのような暗い画面のツール。">
+<meta name="claude:search" content="パソコンのキーボードで音を鳴らすサンプラー。本物のキーボードと同じ並びの36個のパッド（1〜0・Q〜P・A〜L・Z〜M）に音が入っていて、キーを押すと鳴る。パターンを選ぶとドラムが自動でリズムを刻む16マスのリズムマシン付き。曲をキーに入れて、押すと再生・もう一度押すと止める使い方もでき、長いシークバーで位置を見たり動かしたりできる。音のセットをプロファイルとして保存して切り替えられる。自分の音のファイルやマイク録音を入れ、切り取り・音量・音の高さ・くり返しを設定できる。ドラムパッドやMPCのような暗い画面のツール。">
 <meta name="theme-color" content="#14161c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -97,7 +97,32 @@
   .wavebox .wavepos { position: absolute; right: 6px; top: 4px; font-size: 12px; font-variant-numeric: tabular-nums; background: rgba(0,0,0,.6);
     padding: 0 6px; border-radius: 4px; display: none; }
   .pad.sel { border-color: var(--c); box-shadow: 0 0 0 2px var(--c) inset; }
-  .pad.on { background: color-mix(in srgb, var(--c) 35%, var(--card)); transform: scale(.97); }
+  .pad.on, .pad.hit { background: color-mix(in srgb, var(--c) 35%, var(--card)); transform: scale(.97); }
+
+  /* リズム（自動演奏） */
+  .rhythm { max-width: 1240px; margin: 0 auto 16px; padding: 0 16px; }
+  .rhythm .in { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px 14px; }
+  .rhythm .top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 10px; }
+  .rhythm h2 { font-size: 15px; margin: 0; }
+  .rhythm #rPlay { min-width: 120px; font-weight: 700; }
+  .rhythm #rPlay.on { background: var(--ok); border-color: var(--ok); color: #111; }
+  .rhythm .top label { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--sub); }
+  .rhythm select { background: var(--card2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font-size: 14px; }
+  .rhythm #rBpmV { min-width: 3.2em; color: var(--text); font-variant-numeric: tabular-nums; }
+  .rgrid { display: grid; gap: 4px; }
+  .rrow { display: grid; grid-template-columns: 150px repeat(16, minmax(0, 1fr)); gap: 3px; align-items: center; }
+  .rrow select { width: 100%; min-width: 0; }
+  .rcell { height: 30px; border-radius: 5px; background: var(--card2); border: 1px solid var(--line); padding: 0; cursor: pointer; }
+  .rcell.beat { background: #2e3240; } /* 拍の頭（1・5・9・13マス目）を少し明るく */
+  .rcell.on { background: var(--c, var(--ok)); border-color: var(--c, var(--ok)); }
+  .rcell.now { outline: 2px solid #fff; outline-offset: -1px; }
+  .rcell.on.now { filter: brightness(1.35); }
+  .rhint { font-size: 12px; color: var(--sub); margin: 8px 0 0; }
+  @media (max-width: 700px) {
+    .rrow { grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 2px; }
+    .rrow select { grid-column: 1 / -1; }
+    .rcell { height: 26px; border-radius: 3px; }
+  }
   .pad.drop { border-style: dashed; border-color: var(--ok); }
   .pad.empty .name { color: var(--sub); }
 
@@ -173,6 +198,21 @@
   </div>
 </section>
 
+<section class="rhythm" id="rhythm">
+  <div class="in">
+    <div class="top">
+      <h2>リズム（自動演奏）</h2>
+      <button id="rPlay">▶ スタート</button>
+      <label for="rPreset">パターン
+        <select id="rPreset"></select>
+      </label>
+      <label for="rBpm">速さ <input type="range" id="rBpm" min="60" max="200" step="1" value="100"> <span id="rBpmV">100</span></label>
+    </div>
+    <div class="rgrid" id="rGrid"></div>
+    <p class="rhint">マスをクリックすると、鳴らす・鳴らさないを切り替えられます。左の欄で、その行で鳴らすキーを選べます（自分で入れた音も使えます）。<kbd>スペース</kbd> でスタート／ストップ。</p>
+  </div>
+</section>
+
 <main>
   <aside id="panel">
     <h2><span class="k" id="pKey">Z</span><span>の設定</span></h2>
@@ -229,6 +269,7 @@
 <div class="help">
   <b>使い方</b>：画面のパッドは、キーボードと同じ並びです（<kbd>1</kbd>〜<kbd>0</kbd>・<kbd>Q</kbd>〜<kbd>P</kbd>・<kbd>A</kbd>〜<kbd>L</kbd>・<kbd>Z</kbd>〜<kbd>M</kbd> の36個）。キーを押すと同じ文字のパッドが鳴ります（日本語入力のままでも鳴ります）。パッドをクリック・タップしても鳴ります。<br>
   <b>曲をキーに入れる</b>：パッドをクリックして選び「音のファイルを入れる」を押すか、曲のファイルをパッドへドラッグ＆ドロップします。長い音（8秒より長いもの）は自動で「曲向け」になり、キーを押すと再生、もう一度押すと止まります。別の曲キーを押すと前の曲は自動で止まります（「曲キーを重ねて鳴らす」をオンにすると重ねられます）。<br>
+  <b>リズム（自動演奏）</b>：「パターン」を選んで「スタート」を押すと、ドラムが自動で鳴り続けます。その上でキーを叩いて遊べます。16マスの表をクリックして、自分のリズムも作れます（プロファイルごとに保存）。<kbd>スペース</kbd> でスタート／ストップ、<kbd>Esc</kbd> で全部止まります。<br>
   <b>シークバー</b>：キーボードの下の長いバーに、鳴っている音（曲があれば曲）の位置と時間、はじめ（緑）・おわり（赤）の位置が出ます。バーをクリック（指でなぞって離す）すると、その位置から鳴らします。<br>
   <b>プロファイル</b>：音とキーの設定をまとめて「プロファイル」として保存できます。上の「プロファイル」で切り替え、「新しく作る」（最初の音から）・「複製する」（今の内容をコピー）で増やせます。<br>
   <b>再生位置</b>：鳴っている間は、パッドと設定欄の波形に白い線で「今ここ」が出ます。3秒より長い音は、経過時間も出ます。<br>
@@ -266,7 +307,12 @@
   const ctx = new AC();
   const master = ctx.createGain();
   master.gain.value = 0.8;
-  master.connect(ctx.destination);
+  // 音がいくつも重なっても割れないように、最後に音量の天井（リミッター）を置く
+  const limiter = ctx.createDynamicsCompressor();
+  limiter.threshold.value = -6; limiter.knee.value = 6; limiter.ratio.value = 12;
+  limiter.attack.value = 0.003; limiter.release.value = 0.2;
+  master.connect(limiter);
+  limiter.connect(ctx.destination);
   function resumeCtx() { if (ctx.state !== 'running') ctx.resume(); }
   // iPhone：マナーモード（消音スイッチ）でも音が出るようにする（Safari 17 以降）
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) {}
@@ -424,6 +470,7 @@
   const pads = DEFAULTS.map((def, i) => ({
     name: def.name, ...defaultSettings(), blob: null, buffer: defaultBuffer(i), peaks: null,
   }));
+  let rhythmReady = false; // リズムの画面ができる前に名前の更新を呼ばないための印
   let selected = codeToIndex.KeyZ; // 最初は Z（キック）を選んでおく
 
   // ---------- 保存（IndexedDB） ----------
@@ -754,6 +801,7 @@
     drawWave(el.querySelector('canvas'), p, cssColor(i));
     if (i === selected) drawPanel();
     if (i === seekIdx) drawSeek();
+    if (rhythmReady) refreshRhythmNames();
   }
 
   // ---------- 画面：設定パネル ----------
@@ -958,7 +1006,7 @@
     node.onaudioprocess = e => {
       for (let ch = 0; ch < 2; ch++) chunks[ch].push(new Float32Array(e.inputBuffer.getChannelData(Math.min(ch, e.inputBuffer.numberOfChannels - 1))));
     };
-    master.connect(node); node.connect(sink); sink.connect(ctx.destination);
+    limiter.connect(node); node.connect(sink); sink.connect(ctx.destination);
     take = { node, sink, chunks };
     takeBtn.textContent = '■ 録音を止める';
     takeBtn.classList.add('rec-on');
@@ -966,7 +1014,7 @@
   function finishTake() {
     const { node, sink, chunks } = take;
     take = null;
-    try { master.disconnect(node); } catch (_) {}
+    try { limiter.disconnect(node); } catch (_) {}
     node.disconnect(); sink.disconnect();
     node.onaudioprocess = null;
     takeBtn.textContent = '● 演奏を録音';
@@ -1173,6 +1221,7 @@
         tx.oncomplete = res; tx.onerror = () => rej(tx.error);
       });
     } catch (e) { setMsg('消せませんでした。', true); return; }
+    try { localStorage.removeItem('kbd-sampler-rhythm' + (id ? '|' + id : '')); } catch (_) {}
     profiles = profiles.filter(x => x.id !== id);
     await switchProfile(profiles[0].id);
     setMsg('「' + name + '」を消しました。');
@@ -1195,9 +1244,182 @@
     drawPanel();
     await loadAll();
     drawPanel();
+    if (typeof loadRhythm === 'function') { stopRhythm(); loadRhythm(); } // リズムもプロファイルごと
   }
   renderProfiles();
   drawSeek();
+
+
+  // ---------- リズム（自動演奏） ----------
+  rhythmReady = true;
+  // 16マス＝1小節。1マスは16分音符。ctx の時計を使って少し先まで予約して鳴らすので、タイミングがずれにくい。
+  const STEPS = 16;
+  const pat = str => [...str].map(ch => ch === 'x');
+  const PRESETS = {
+    eight:  { name: '8ビート',      bpm: 100, rows: ['x.......x.x.....', '....x.......x...', 'x.x.x.x.x.x.x.x.', '................'] },
+    four:   { name: '4つ打ち',      bpm: 124, rows: ['x...x...x...x...', '................', '..x...x...x...x.', '....x.......x...'] },
+    hiphop: { name: 'ヒップホップ', bpm: 90,  rows: ['x......x.x......', '....x.......x...', 'x.x.x.x.x.x.x.x.', '............x...'] },
+    sixteen:{ name: '16ビート',     bpm: 96,  rows: ['x.....x...x.....', '....x.......x..x', 'xxxxxxxxxxxxxxxx', '................'] },
+    dembow: { name: 'レゲトン風',   bpm: 96,  rows: ['x...x...x...x...', '...x..x....x..x.', '................', '................'] },
+    shuffle:{ name: 'はねるリズム', bpm: 110, rows: ['x.....x.x.......', '....x.......x...', 'x..x.xx..x.xx..x', '................'] },
+    empty:  { name: '空っぽ（自分で作る）', bpm: 100, rows: ['................', '................', '................', '................'] },
+  };
+  const ROW_KEYS = ['KeyZ', 'KeyX', 'KeyC', 'KeyA']; // キック・スネア・ハイハット・拍手
+  const rhythmLsKey = () => 'kbd-sampler-rhythm' + (curProf ? '|' + curProf : '');
+  function presetState(id) {
+    const pr = PRESETS[id];
+    return { preset: id, bpm: pr.bpm, rows: ROW_KEYS.map((code, r) => ({ code, cells: pat(pr.rows[r]) })) };
+  }
+  let rs = presetState('eight');
+  function loadRhythm() {
+    rs = presetState('eight');
+    try {
+      const v = JSON.parse(localStorage.getItem(rhythmLsKey()) || 'null');
+      if (v && Array.isArray(v.rows) && v.rows.length) {
+        rs = {
+          preset: typeof v.preset === 'string' ? v.preset : 'custom',
+          bpm: Math.min(200, Math.max(60, +v.bpm || 100)),
+          rows: v.rows.slice(0, 8).map((r, k) => ({
+            code: codeToIndex[r.code] !== undefined ? r.code : ROW_KEYS[k % ROW_KEYS.length],
+            cells: Array.from({ length: STEPS }, (_, n) => !!(r.cells && r.cells[n])),
+          })),
+        };
+      }
+    } catch (_) {}
+    renderRhythm();
+  }
+  function saveRhythm() { try { localStorage.setItem(rhythmLsKey(), JSON.stringify(rs)); } catch (_) {} }
+
+  const rui = { play: $('rPlay'), preset: $('rPreset'), bpm: $('rBpm'), bpmV: $('rBpmV'), grid: $('rGrid') };
+  for (const [id, pr] of Object.entries(PRESETS)) {
+    const o = document.createElement('option'); o.value = id; o.textContent = pr.name; rui.preset.appendChild(o);
+  }
+  const customOpt = document.createElement('option'); customOpt.value = 'custom'; customOpt.textContent = '自分で作ったリズム';
+  rui.preset.appendChild(customOpt);
+
+  let cellEls = []; // [行][マス]
+  function renderRhythm() {
+    rui.preset.value = PRESETS[rs.preset] ? rs.preset : 'custom';
+    rui.bpm.value = rs.bpm; rui.bpmV.textContent = rs.bpm;
+    rui.grid.innerHTML = '';
+    cellEls = [];
+    rs.rows.forEach((row, r) => {
+      const el = document.createElement('div'); el.className = 'rrow';
+      const i0 = codeToIndex[row.code];
+      el.style.setProperty('--c', cssColor(i0));
+      const sel = document.createElement('select');
+      sel.setAttribute('aria-label', (r + 1) + '行目で鳴らすキー');
+      LABELS.forEach((lb, i) => {
+        const o = document.createElement('option'); o.value = CODES[i]; o.textContent = lb + '  ' + (pads[i].name || '');
+        sel.appendChild(o);
+      });
+      sel.value = row.code;
+      sel.addEventListener('change', () => {
+        row.code = sel.value; el.style.setProperty('--c', cssColor(codeToIndex[row.code]));
+        saveRhythm(); sel.blur();
+      });
+      el.appendChild(sel);
+      const rowCells = [];
+      for (let n = 0; n < STEPS; n++) {
+        const b = document.createElement('button');
+        b.className = 'rcell' + (n % 4 === 0 ? ' beat' : '') + (row.cells[n] ? ' on' : '');
+        b.setAttribute('aria-label', (r + 1) + '行目 ' + (n + 1) + 'マス目');
+        b.addEventListener('click', () => {
+          row.cells[n] = !row.cells[n];
+          b.classList.toggle('on', row.cells[n]);
+          rs.preset = 'custom'; rui.preset.value = 'custom';
+          // 止まっているときは、押したマスの音を試しに鳴らす
+          if (row.cells[n] && !rOn) triggerAt(codeToIndex[row.code], ctx.currentTime + 0.01);
+          saveRhythm(); b.blur();
+        });
+        el.appendChild(b); rowCells.push(b);
+      }
+      cellEls.push(rowCells);
+      rui.grid.appendChild(el);
+    });
+  }
+  // パッドの名前が変わったら、行の選択肢の名前もそろえる
+  function refreshRhythmNames() {
+    for (const sel of rui.grid.querySelectorAll('select')) {
+      [...sel.options].forEach((o, i) => { o.textContent = LABELS[i] + '  ' + (pads[i].name || ''); });
+    }
+  }
+  rui.preset.addEventListener('change', () => {
+    const id = rui.preset.value;
+    if (PRESETS[id]) {
+      const keep = rs.rows.map(r => r.code); // 自分で選んだキーはそのまま
+      rs = presetState(id);
+      rs.rows.forEach((r, k) => { if (keep[k]) r.code = keep[k]; });
+      renderRhythm(); saveRhythm();
+    }
+    rui.preset.blur();
+  });
+  rui.bpm.addEventListener('input', () => { rs.bpm = +rui.bpm.value; rui.bpmV.textContent = rs.bpm; saveRhythm(); });
+
+  // 予約して鳴らす（パッドの音量・高さ・はじめ／おわりを使う。鳴らし方は「最後まで」）
+  const lastHit = [];
+  function triggerAt(i, when) {
+    const p = pads[i];
+    if (i === undefined || !p || !p.buffer) return;
+    const prev = lastHit[i];
+    if (prev) { // 同じ音が重なりすぎないよう、前の音を短く消す
+      try { prev.g.gain.setTargetAtTime(0, when, 0.004); prev.src.stop(when + 0.03); } catch (_) {}
+    }
+    const src = ctx.createBufferSource(); src.buffer = p.buffer;
+    src.playbackRate.value = Math.pow(2, p.pitch / 12);
+    const g = ctx.createGain(); g.gain.value = p.vol;
+    src.connect(g); g.connect(master);
+    const dur = p.buffer.duration;
+    const s0 = Math.min(p.start, p.end) * dur, e0 = Math.max(Math.max(p.start, p.end) * dur, s0 + 0.005);
+    src.start(when, s0, e0 - s0);
+    const h = { src, g }; lastHit[i] = h;
+    src.onended = () => { if (lastHit[i] === h) lastHit[i] = null; };
+    // パッドを光らせる
+    const ms = Math.max(0, (when - ctx.currentTime) * 1000);
+    setTimeout(() => { padEls[i].classList.add('hit'); setTimeout(() => padEls[i].classList.remove('hit'), 90); }, ms);
+  }
+
+  let rOn = false, rTimer = null, rNext = 0, rStep = 0, rQueue = [], rShown = -1;
+  function rhythmSchedule() {
+    const stepSec = 60 / rs.bpm / 4;
+    while (rNext < ctx.currentTime + 0.12) {
+      for (const row of rs.rows) if (row.cells[rStep]) triggerAt(codeToIndex[row.code], rNext);
+      rQueue.push({ step: rStep, time: rNext });
+      rNext += stepSec;
+      rStep = (rStep + 1) % STEPS;
+    }
+  }
+  function startRhythm() {
+    resumeCtx();
+    if (rOn) return;
+    rOn = true; rStep = 0; rQueue = [];
+    rNext = ctx.currentTime + 0.08;
+    rhythmSchedule();
+    rTimer = setInterval(rhythmSchedule, 25);
+    rui.play.textContent = '■ ストップ'; rui.play.classList.add('on');
+  }
+  function stopRhythm() {
+    if (!rOn) return;
+    rOn = false; clearInterval(rTimer); rTimer = null; rQueue = [];
+    const t = ctx.currentTime;
+    lastHit.forEach((h, i) => { if (h) { try { h.g.gain.setTargetAtTime(0, t, 0.01); h.src.stop(t + 0.06); } catch (_) {} lastHit[i] = null; } });
+    showStep(-1);
+    rui.play.textContent = '▶ スタート'; rui.play.classList.remove('on');
+  }
+  const toggleRhythm = () => (rOn ? stopRhythm() : startRhythm());
+  rui.play.addEventListener('click', () => { toggleRhythm(); rui.play.blur(); });
+  function showStep(n) {
+    if (n === rShown) return;
+    for (const row of cellEls) { if (row[rShown]) row[rShown].classList.remove('now'); if (row[n]) row[n].classList.add('now'); }
+    rShown = n;
+  }
+  // 今鳴っているマスを光らせる（画面の更新に合わせて）
+  function rhythmTick() {
+    while (rQueue.length && rQueue[0].time <= ctx.currentTime) showStep(rQueue.shift().step);
+    requestAnimationFrame(rhythmTick);
+  }
+  requestAnimationFrame(rhythmTick);
+  loadRhythm();
 
   // ---------- キーボード ----------
   const heldKeys = new Set();
@@ -1208,8 +1430,9 @@
     return t.tagName === 'INPUT' && t.type === 'text';
   }
   window.addEventListener('keydown', e => {
-    if (e.code === 'Escape') { stopAll(); return; }
+    if (e.code === 'Escape') { stopAll(); stopRhythm(); return; }
     if (typingTarget(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) toggleRhythm(); return; }
     const i = codeToIndex[e.code];
     if (i === undefined) return;
     e.preventDefault();
@@ -1218,6 +1441,8 @@
     play(i);
   });
   window.addEventListener('keyup', e => {
+    // ボタンを選んだあとのスペースで、そのボタンまで押されないようにする
+    if (e.code === 'Space' && !typingTarget(e.target)) e.preventDefault();
     if (!heldKeys.has(e.code)) return;
     heldKeys.delete(e.code);
     release(codeToIndex[e.code]);
@@ -1227,7 +1452,7 @@
 
   // ---------- 全体 ----------
   $('masterVol').addEventListener('input', e => { master.gain.value = parseFloat(e.target.value); });
-  $('stopAll').addEventListener('click', stopAll);
+  $('stopAll').addEventListener('click', () => { stopAll(); stopRhythm(); });
 
   pads.forEach((_, i) => drawPad(i));
   padEls[selected].classList.add('sel');
@@ -1236,7 +1461,7 @@
 
   // テスト用に中を見られるようにしておく
   window.__sampler = { pads, voices, ctx, play, stopAll, select: i => select(i), LABELS, CODES,
-    profiles: () => profiles, curProf: () => curProf, seekIdx: () => seekIdx };
+    profiles: () => profiles, curProf: () => curProf, seekIdx: () => seekIdx, rhythm: () => ({ on: rOn, rs, step: rShown }) };
 })();
 </script>
 </body>
