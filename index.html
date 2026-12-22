@@ -149,11 +149,61 @@
   .diag summary { cursor: pointer; }
   .diag .diagbtns { display: flex; gap: 8px; margin: 6px 0; }
   .diag pre { max-height: 260px; overflow: auto; background: rgba(0,0,0,.35); padding: 8px; border-radius: 8px; white-space: pre-wrap; word-break: break-all; font-size: 12px; }
+  /* ---------- モード（通常・トラックメイク・イベント） ---------- */
+  .modes { display: flex; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .modes button { border: 0; border-radius: 0; background: transparent; padding: 7px 12px; color: var(--sub); }
+  .modes button + button { border-left: 1px solid var(--line); }
+  .modes button.on { background: var(--text); color: #111; font-weight: 700; }
+  .modehint { max-width: 1240px; margin: 0 auto; padding: 8px 16px 0; font-size: 13px; color: var(--sub); }
+  .tm-only, .ev-only { display: none !important; }
+  body[data-mode="track"] .tm-only { display: inline-flex !important; }
+  body[data-mode="event"] .ev-only { display: block !important; }
+  body[data-mode="track"] p.tm-only { display: block !important; }
+  body[data-mode="event"] #profForm, body[data-mode="event"] #profAsk { display: none !important; }
+  .nitem .ntime { white-space: nowrap; }
+  body[data-mode="event"] #profBtns, body[data-mode="event"] #takeBtn, body[data-mode="event"] main,
+  body[data-mode="event"] #rhythm, body[data-mode="event"] .help, body[data-mode="event"] .diag, body[data-mode="event"] .take { display: none !important; }
+  /* トラックメイク：打ちこみ・メトロノーム */
+  .rhythm .tm-only { align-items: center; gap: 6px; font-size: 14px; color: var(--sub); }
+  .rhythm #rRec.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .rstatus { font-size: 13px; color: var(--ok); min-height: 1.2em; margin: 6px 0 0; }
+  /* イベント：大きなパッドと「今鳴っている曲」 */
+  body[data-mode="event"] .pads { max-width: 1600px; }
+  body[data-mode="event"] .pad .key { font-size: 24px; }
+  body[data-mode="event"] .pad .name { font-size: 14px; top: 38px; font-weight: 600; white-space: normal; line-height: 1.25; max-height: 2.6em; overflow: hidden; }
+  .nowbar { max-width: 1600px; margin: 0 auto; padding: 12px 16px 0; }
+  .nowbar .in { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .nowlist { flex: 1; min-width: 240px; display: grid; gap: 6px; }
+  .nowlist .none { color: var(--sub); font-size: 14px; }
+  .nitem { display: grid; grid-template-columns: 34px minmax(0, 1fr) minmax(80px, 2fr) 70px 44px; gap: 10px; align-items: center; }
+  .nitem b { background: var(--c); color: #111; border-radius: 8px; text-align: center; padding: 2px 0; }
+  .nitem .nname { font-weight: 700; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nitem .nbar { height: 8px; background: var(--card2); border-radius: 4px; overflow: hidden; }
+  .nitem .nbar i { display: block; height: 100%; width: 0; background: var(--c); }
+  .nitem .ntime { font-variant-numeric: tabular-nums; text-align: right; font-size: 15px; }
+  .nitem.ending .ntime { color: var(--accent); font-weight: 700; }
+  .nowbtns { display: flex; gap: 8px; flex-wrap: wrap; }
+  .nowbtns button { font-size: 16px; padding: 12px 16px; font-weight: 700; }
+  #fadeBtn { border-color: var(--row2); }
+  @media (max-width: 700px) {
+    .modes button { padding: 6px 9px; font-size: 14px; }
+    body[data-mode="event"] .pad { aspect-ratio: 1 / 1.7; }
+    body[data-mode="event"] .pad .key { font-size: 15px; }
+    body[data-mode="event"] .pad .pos { display: none !important; }
+    body[data-mode="event"] .pad .name { display: block; font-size: 9px; top: 20px; left: 3px; right: 2px; max-height: 5em; word-break: break-all; }
+    .nitem { grid-template-columns: 28px minmax(0, 1fr) 70px 40px; }
+    .nitem .nbar { grid-column: 1 / -1; grid-row: 2; }
+  }
 </style>
 </head>
 <body>
 <header>
   <h1>キーボードサンプラー</h1>
+  <div class="modes" id="modes" role="group" aria-label="モード">
+    <button data-mode="normal">通常</button>
+    <button data-mode="track">トラックメイク</button>
+    <button data-mode="event">イベント</button>
+  </div>
   <div class="master">
     <label>全体の音量 <input type="range" id="masterVol" min="0" max="1" step="0.01" value="0.8"></label>
     <button id="takeBtn" title="鳴らした音をそのまま録音して、WAVファイルにします">● 演奏を録音</button>
@@ -184,6 +234,18 @@
     <button id="profNo">やめる</button>
   </span>
 </div>
+
+<p class="modehint" id="modeHint"></p>
+
+<section class="nowbar ev-only" id="nowBar">
+  <div class="in">
+    <div class="nowlist" id="nowList"></div>
+    <div class="nowbtns">
+      <button id="fadeBtn">フェードアウト（3秒） <kbd>BackSpace</kbd></button>
+      <button id="fsBtn">全画面</button>
+    </div>
+  </div>
+</section>
 
 <section class="pads" id="pads"></section>
 
@@ -248,9 +310,13 @@
         <select id="rPreset"></select>
       </label>
       <label for="rBpm">速さ <input type="range" id="rBpm" min="60" max="200" step="1" value="100"> <span id="rBpmV">100</span></label>
+      <span class="tm-only"><button id="rRec" title="リズムを鳴らしながらキーを叩くと、近いマスに書きこみます">● 打ちこみ</button></span>
+      <label class="tm-only"><input type="checkbox" id="rClick"> メトロノーム</label>
+      <span class="tm-only"><button id="rClear">マスを全部消す</button></span>
     </div>
     <div class="rgrid" id="rGrid"></div>
     <button class="radd" id="rAdd">＋ 楽器を足す</button>
+    <p class="rstatus tm-only" id="rStatus"></p>
     <p class="rhint">マスをクリックすると、鳴らす・鳴らさないを切り替えられます。左の欄で、その行で鳴らすキーを選べます（自分で入れた音も使えます）。「＋ 楽器を足す」で行を増やし（8行まで）、右の × で消せます。<kbd>スペース</kbd> でスタート／ストップ。</p>
   </div>
 </section>
@@ -263,6 +329,7 @@
   <b>曲をキーに入れる</b>：パッドをクリックして選び「音のファイルを入れる」を押すか、曲のファイルをパッドへドラッグ＆ドロップします。長い音（8秒より長いもの）は自動で「曲向け」になり、キーを押すと再生、もう一度押すと止まります。別の曲キーを押すと前の曲は自動で止まります（「曲キーを重ねて鳴らす」をオンにすると重ねられます）。<br>
   <b>リズム（自動演奏）</b>：「パターン」を選んで「スタート」を押すと、ドラムが自動で鳴り続けます。その上でキーを叩いて遊べます。16マスの表をクリックして、自分のリズムも作れます。楽器（行）は「＋ 楽器を足す」で8つまで増やせ、× で消せます（プロファイルごとに保存）。<kbd>スペース</kbd> でスタート／ストップ、<kbd>Esc</kbd> で全部止まります。<br>
   <b>シークバー</b>：キーボードのすぐ下の設定欄の波形が、シークバーを兼ねています。白い線が今の位置で、右上に時間が出ます。波形をクリック（指でなぞって離す）すると、その位置から鳴らします。曲キー（3秒より長い音）を押すと、その曲の設定に自動で切り替わります。<br>
+  <b>モード</b>：上の「通常・トラックメイク・イベント」で画面を切り替えます。<b>トラックメイク</b>はリズムがキーボードのすぐ下に来て、「● 打ちこみ」をオンにしてリズムを鳴らしながらキーを叩くと、いちばん近いマスに書きこまれます（ない楽器は行が自動で増えます）。メトロノームも使えます。<b>イベント</b>は本番用で、パッドが大きくなり、設定やリズムなど本番でいじらない部分を隠します。今鳴っている曲と残り時間が大きく出て、「フェードアウト」（<kbd>BackSpace</kbd>）でなめらかに止められます。画面が暗くならないようにし、うっかり音を入れ替えないようにファイルのドロップも止めます。<br>
   <b>プロファイル</b>：音とキーの設定をまとめて「プロファイル」として保存できます。上の「プロファイル」で切り替えます。「新しく作る」では最初の構成（いつもの・ドラムセット・ピアノ・効果音セット・空っぽ）を選べます。「複製する」は今の内容をコピーします。「元の音に戻す」は、そのプロファイルの最初の構成の音に戻します。<br>
   <b>設定は自動で保存</b>されます（このブラウザの中だけ）。次に開いたときもそのまま使えます。<kbd>Esc</kbd> でパッドの音を全部止めます。
 </div>
@@ -859,6 +926,7 @@
 
   // ---------- 鳴らす ----------
   const voices = new Map(); // パッド番号 → 今鳴っている音
+  let appMode = 'normal';   // 'normal' | 'track' | 'event'（あとで保存した値を読む）
   // at を渡すと、その位置（秒）から鳴らす（シークバー用。オン／オフの切り替えはしない）
   function play(i, at) {
     resumeCtx();
@@ -931,8 +999,9 @@
       if (typingTarget(document.activeElement)) document.activeElement.blur();
       try { el.setPointerCapture(e.pointerId); } catch (_) {}
       pressedPointers.set(e.pointerId, i);
-      select(i);
+      if (appMode !== 'event') select(i);
       play(i);
+      liveRecord(i);
     });
     const up = e => { if (pressedPointers.get(e.pointerId) === i) { pressedPointers.delete(e.pointerId); release(i); } };
     el.addEventListener('pointerup', up);
@@ -942,6 +1011,7 @@
     el.addEventListener('dragleave', () => el.classList.remove('drop'));
     el.addEventListener('drop', e => {
       e.preventDefault(); el.classList.remove('drop');
+      if (appMode === 'event') { setModeHint('イベントモードでは、うっかり入れ替えないよう音のファイルは入れられません。通常モードで入れてください。'); return; }
       const files = [...(e.dataTransfer?.files || [])];
       if (files.length) loadFiles(files, i);
     });
@@ -1530,7 +1600,7 @@
     rui.preset.value = PRESETS[rs.preset] ? rs.preset : 'custom';
     rui.bpm.value = rs.bpm; rui.bpmV.textContent = rs.bpm;
     rui.grid.innerHTML = '';
-    cellEls = []; rShown = -1;
+    cellEls = []; rShown = -1; rSkip.clear();
     $('rAdd').disabled = rs.rows.length >= MAX_ROWS;
     rs.rows.forEach((row, r) => {
       const el = document.createElement('div'); el.className = 'rrow';
@@ -1554,7 +1624,7 @@
         b.className = 'rcell' + (n % 4 === 0 ? ' beat' : '') + (row.cells[n] ? ' on' : '');
         b.setAttribute('aria-label', (r + 1) + '行目 ' + (n + 1) + 'マス目');
         b.addEventListener('click', () => {
-          row.cells[n] = !row.cells[n];
+          row.cells[n] = !row.cells[n]; rSkip.clear();
           b.classList.toggle('on', row.cells[n]);
           rs.preset = 'custom'; rui.preset.value = 'custom';
           // 止まっているときは、押したマスの音を試しに鳴らす
@@ -1636,11 +1706,20 @@
   }
 
   let rOn = false, rTimer = null, rNext = 0, rStep = 0, rQueue = [], rShown = -1;
+  let rHist = [];             // 最近予約したマス（打ちこみで、いちばん近いマスを探すため）
+  const rSkip = new Set();    // 'KeyZ|3' の形。次に1回だけ鳴らさないマス
+  const metro = $('rClick');
   function rhythmSchedule() {
     const stepSec = 60 / rs.bpm / 4;
     while (rNext < ctx.currentTime + 0.12) {
-      for (const row of rs.rows) if (row.cells[rStep]) triggerAt(codeToIndex[row.code], rNext);
+      for (const row of rs.rows) {
+        if (!row.cells[rStep]) continue;
+        if (rSkip.delete(row.code + '|' + rStep)) continue; // 今叩いて書きこんだ音は、二重に鳴らさない
+        triggerAt(codeToIndex[row.code], rNext);
+      }
+      if (metro.checked && appMode === 'track' && rStep % 4 === 0) clickAt(rNext, rStep === 0);
       rQueue.push({ step: rStep, time: rNext });
+      rHist.push({ step: rStep, time: rNext }); if (rHist.length > 8) rHist.shift();
       rNext += stepSec;
       rStep = (rStep + 1) % STEPS;
     }
@@ -1648,7 +1727,7 @@
   function startRhythm() {
     resumeCtx();
     if (rOn) return;
-    rOn = true; rStep = 0; rQueue = [];
+    rOn = true; rStep = 0; rQueue = []; rHist = []; rSkip.clear();
     rNext = ctx.currentTime + 0.08;
     rhythmSchedule();
     rTimer = setInterval(rhythmSchedule, 25);
@@ -1657,12 +1736,13 @@
   }
   function stopRhythm() {
     if (!rOn) return;
-    rOn = false; clearInterval(rTimer); rTimer = null; rQueue = [];
+    rOn = false; clearInterval(rTimer); rTimer = null; rQueue = []; rHist = []; rSkip.clear();
     diag.info('リズム停止');
     const t = ctx.currentTime;
     lastHit.forEach((h, i) => { if (h) { try { h.g.gain.setTargetAtTime(0, t, 0.01); h.src.stop(t + 0.06); } catch (_) {} lastHit[i] = null; } });
     showStep(-1);
     rui.play.textContent = '▶ スタート'; rui.play.classList.remove('on');
+    if (recOn) setRec(false); // リズムを止めたら、打ちこみも終わる
   }
   const toggleRhythm = () => (rOn ? stopRhythm() : startRhythm());
   rui.play.addEventListener('click', () => { toggleRhythm(); rui.play.blur(); });
@@ -1679,6 +1759,179 @@
   requestAnimationFrame(rhythmTick);
   loadRhythm();
 
+  // ---------- トラックメイク：メトロノームと打ちこみ ----------
+  // メトロノームは録音（演奏を録音）に入らないよう、スピーカーへ直接つなぐ
+  function clickAt(when, top) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = top ? 1760 : 1175;
+    g.gain.setValueAtTime(0.0001, when);
+    g.gain.exponentialRampToValueAtTime(0.25, when + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.0001, when + 0.05);
+    o.connect(g); g.connect(ctx.destination);
+    o.start(when); o.stop(when + 0.06);
+  }
+  let recOn = false;
+  const rRec = $('rRec'), rStatus = $('rStatus');
+  let statusTimer = null;
+  function setRStatus(t) { rStatus.textContent = t; clearTimeout(statusTimer); statusTimer = setTimeout(() => { rStatus.textContent = ''; }, 2500); }
+  function setRec(on) {
+    recOn = on;
+    rRec.classList.toggle('on', on);
+    rRec.textContent = on ? '● 打ちこみ中' : '● 打ちこみ';
+    if (on && !rOn) startRhythm();
+    setRStatus(on ? 'リズムに合わせてキーを叩くと、近いマスに書きこみます。' : '');
+    diag.info('打ちこみ', { on });
+  }
+  rRec.addEventListener('click', () => { setRec(!recOn); rRec.blur(); });
+  metro.addEventListener('change', () => metro.blur());
+  $('rClear').addEventListener('click', () => {
+    rs.rows.forEach(r => r.cells.fill(false)); rs.preset = 'custom';
+    renderRhythm(); saveRhythm(); setRStatus('マスを全部消しました（楽器の行は残しています）。'); $('rClear').blur();
+  });
+  // 叩いた時間に、いちばん近いマスへ書きこむ
+  function liveRecord(i) {
+    if (appMode !== 'track' || !recOn || !rOn || !pads[i].buffer) return;
+    // くり返し・曲向けのキーを押して止めたときは、書きこまない
+    if ((pads[i].mode === 'loop' || pads[i].mode === 'toggle') && !voices.has(i)) return;
+    // 音は少し遅れて耳に届くので、その分だけ前の時間として考える
+    const t = ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0);
+    const cands = rHist.concat([{ step: rStep, time: rNext, ahead: true }]);
+    let best = cands[0];
+    for (const c of cands) if (Math.abs(c.time - t) < Math.abs(best.time - t)) best = c;
+    const code = CODES[i];
+    let r = rs.rows.findIndex(x => x.code === code);
+    if (r < 0) {
+      if (rs.rows.length >= MAX_ROWS) { setRStatus('楽器の行が8つでいっぱいです。使わない行を × で消してください。'); return; }
+      rs.rows.push({ code, cells: Array(STEPS).fill(false) }); r = rs.rows.length - 1;
+      renderRhythm();
+    }
+    const row = rs.rows[r];
+    if (row.cells[best.step]) return; // もう入っている
+    row.cells[best.step] = true;
+    // これから鳴るマス（まだ予約していないマス）なら、今鳴らした分と二重にならないよう1回休む
+    // （予約ずみのマスは、書きこむ前に予約したので二重にはならない）
+    if (best.ahead) rSkip.add(code + '|' + best.step);
+    if (cellEls[r] && cellEls[r][best.step]) cellEls[r][best.step].classList.add('on');
+    rs.preset = 'custom'; rui.preset.value = 'custom';
+    saveRhythm();
+  }
+
+  // ---------- イベント：今鳴っている曲・フェードアウト・全画面 ----------
+  function fadeOutAll(sec = 3) {
+    if (!voices.size && !rOn) return;
+    diag.info('フェードアウト', { voices: voices.size, rhythm: rOn });
+    for (const i of [...voices.keys()]) stopVoice(i, sec);
+    stopRhythm();
+  }
+  $('fadeBtn').addEventListener('click', () => { fadeOutAll(); $('fadeBtn').blur(); });
+  const fsBtn = $('fsBtn');
+  const canFs = !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
+  if (!canFs) fsBtn.hidden = true; // iPhone の Safari などは全画面にできない（ホーム画面に追加すると全画面に近くなる）
+  fsBtn.addEventListener('click', () => {
+    const de = document.documentElement;
+    try {
+      if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      else (de.requestFullscreen || de.webkitRequestFullscreen).call(de);
+    } catch (e) { diag.warn('全画面にできませんでした', String(e && e.message || e)); }
+    fsBtn.blur();
+  });
+  const nowList = $('nowList');
+  let nowSig = '';
+  function nowTick() {
+    if (appMode === 'event') {
+      const items = [...voices].filter(([i, v]) => v.loop || v.dur > LONG_SEC);
+      const sig = items.map(([i]) => i).join(',');
+      if (sig !== nowSig) {
+        nowSig = sig;
+        nowList.innerHTML = '';
+        if (!items.length) nowList.innerHTML = '<div class="none">今鳴っている曲はありません。キーやパッドで鳴らします。</div>';
+        for (const [i] of items) {
+          const d = document.createElement('div');
+          d.className = 'nitem'; d.dataset.i = i; d.style.setProperty('--c', cssColor(i));
+          d.innerHTML = '<b></b><span class="nname"></span><span class="nbar"><i></i></span><span class="ntime"></span><button title="この曲を止める">■</button>';
+          d.querySelector('b').textContent = LABELS[i];
+          d.querySelector('.nname').textContent = pads[i].name || '（名前なし）';
+          d.querySelector('button').addEventListener('click', () => stopVoice(i, 0.3));
+          nowList.appendChild(d);
+        }
+      }
+      for (const d of nowList.querySelectorAll('.nitem')) {
+        const i = +d.dataset.i, v = voices.get(i);
+        if (!v) continue;
+        const pos = posOf(v), span = Math.max(0.001, v.e - v.s);
+        d.querySelector('.nbar i').style.width = (Math.min(1, Math.max(0, (pos - v.s) / span)) * 100) + '%';
+        const left = (v.e - pos) / v.rate;
+        d.querySelector('.ntime').textContent = v.loop ? 'くり返し' : '残り ' + mmss(Math.ceil(left));
+        d.classList.toggle('ending', !v.loop && left < 10);
+      }
+    }
+    requestAnimationFrame(nowTick);
+  }
+  requestAnimationFrame(nowTick);
+  // 本番中に画面が暗くならないようにする（対応しているブラウザだけ）
+  let wakeLock = null, wakeFail = '', wakePending = false;
+  async function keepAwake(on) {
+    try {
+      if (on && !wakeLock && !wakePending && navigator.wakeLock && document.visibilityState === 'visible') {
+        wakePending = true;
+        let lock;
+        try { lock = await navigator.wakeLock.request('screen'); } finally { wakePending = false; }
+        if (appMode !== 'event') { lock.release(); return; } // 待っている間にモードが変わった
+        wakeLock = lock;
+        lock.addEventListener('release', () => { if (wakeLock === lock) wakeLock = null; });
+      } else if (!on && wakeLock) { const l = wakeLock; wakeLock = null; await l.release(); }
+    } catch (e) {
+      // 何度も記録しないよう、同じ失敗は1回だけ
+      const msg = String(e && e.message || e);
+      if (msg !== wakeFail) { wakeFail = msg; diag.warn('画面をつけたままにできませんでした', msg); }
+    }
+  }
+  document.addEventListener('visibilitychange', () => { if (appMode === 'event' && document.visibilityState === 'visible') keepAwake(true); });
+  // ブラウザによっては、画面に触れたあとでないと許可されないので、操作のたびに頼み直す
+  for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, () => { if (appMode === 'event' && !wakeLock) keepAwake(true); }, { passive: true });
+  // 本番中に、うっかりページを閉じたり戻ったりしないように確認する
+  window.addEventListener('beforeunload', e => {
+    if (appMode === 'event' && (voices.size || rOn)) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  // ---------- モードの切り替え ----------
+  const MODES = {
+    normal: { hint: '' },
+    track: { hint: 'トラックメイク：リズムがキーボードのすぐ下に来ます。「● 打ちこみ」をオンにして、リズムに合わせてキーを叩くと書きこまれます。' },
+    event: { hint: 'イベント（本番用）：設定などを隠して、パッドを大きくしています。BackSpace でフェードアウト、Esc で全部止めます。' },
+  };
+  const modeHint = $('modeHint');
+  let hintTimer = null;
+  function setModeHint(t, ms = 4000) {
+    modeHint.textContent = t || MODES[appMode].hint;
+    clearTimeout(hintTimer);
+    if (t) hintTimer = setTimeout(() => { modeHint.textContent = MODES[appMode].hint; }, ms);
+  }
+  const rhythmEl = $('rhythm'), mainEl = document.querySelector('main');
+  function setMode(m, save = true) {
+    if (!MODES[m]) m = 'normal';
+    const before = appMode;
+    appMode = m;
+    document.body.dataset.mode = m;
+    for (const b of document.querySelectorAll('#modes button')) {
+      b.classList.toggle('on', b.dataset.mode === m);
+      b.setAttribute('aria-pressed', b.dataset.mode === m ? 'true' : 'false');
+    }
+    // トラックメイクでは、リズムをキーボードのすぐ下へ
+    if (m === 'track') padsEl.after(rhythmEl); else mainEl.after(rhythmEl);
+    if (m !== 'track' && recOn) setRec(false);
+    if (m === 'event') { stopRhythm(); keepAwake(true); nowSig = '?'; } else keepAwake(false);
+    modeHint.hidden = m === 'normal';
+    setModeHint('');
+    requestAnimationFrame(() => drawPanel());
+    if (save) { try { localStorage.setItem('kbd-sampler-mode', m); } catch (_) {} }
+    if (before !== m || !save) diag.info('モード', { mode: m });
+  }
+  for (const b of document.querySelectorAll('#modes button')) b.addEventListener('click', () => { setMode(b.dataset.mode); b.blur(); });
+  let savedMode = 'normal';
+  try { savedMode = localStorage.getItem('kbd-sampler-mode') || 'normal'; } catch (_) {}
+  setMode(savedMode, false);
+
   // ---------- キーボード ----------
   const heldKeys = new Set();
   function typingTarget(t) {
@@ -1690,13 +1943,15 @@
   window.addEventListener('keydown', e => {
     if (e.code === 'Escape') { stopAll(); stopRhythm(); return; }
     if (typingTarget(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) toggleRhythm(); return; }
+    if (e.code === 'Space') { e.preventDefault(); if (!e.repeat && appMode !== 'event') toggleRhythm(); return; }
+    if (e.code === 'Backspace' && appMode === 'event') { e.preventDefault(); if (!e.repeat) fadeOutAll(); return; }
     const i = codeToIndex[e.code];
     if (i === undefined) return;
     e.preventDefault();
     if (e.repeat || heldKeys.has(e.code)) return;
     heldKeys.add(e.code);
     play(i);
+    liveRecord(i);
   });
   window.addEventListener('keyup', e => {
     // ボタンを選んだあとのスペースで、そのボタンまで押されないようにする
@@ -1729,7 +1984,7 @@
 
   // テスト用に中を見られるようにしておく
   window.__sampler = { pads, voices, ctx, play, stopAll, select: i => select(i), LABELS, CODES,
-    diag, profiles: () => profiles, curProf: () => curProf, panelPos: () => panelPos, rhythm: () => ({ on: rOn, rs, step: rShown }) };
+    diag, mode: () => appMode, setMode: m => setMode(m), profiles: () => profiles, curProf: () => curProf, panelPos: () => panelPos, rhythm: () => ({ on: rOn, rs, step: rShown }) };
 })();
 </script>
 </body>
