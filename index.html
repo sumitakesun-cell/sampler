@@ -145,6 +145,10 @@
   .take a { color: var(--ok); font-size: 14px; display: inline-block; margin-top: 4px; }
   .help { max-width: 1240px; margin: 0 auto; padding: 4px 16px calc(32px + env(safe-area-inset-bottom, 0px)); color: var(--sub); font-size: 13px; line-height: 1.8; }
   .help b { color: var(--text); font-weight: 600; }
+  .diag { margin: 14px 0 30px; font-size: 13px; color: var(--muted, #9aa3b2); }
+  .diag summary { cursor: pointer; }
+  .diag .diagbtns { display: flex; gap: 8px; margin: 6px 0; }
+  .diag pre { max-height: 260px; overflow: auto; background: rgba(0,0,0,.35); padding: 8px; border-radius: 8px; white-space: pre-wrap; word-break: break-all; font-size: 12px; }
 </style>
 </head>
 <body>
@@ -259,15 +263,53 @@
   <b>曲をキーに入れる</b>：パッドをクリックして選び「音のファイルを入れる」を押すか、曲のファイルをパッドへドラッグ＆ドロップします。長い音（8秒より長いもの）は自動で「曲向け」になり、キーを押すと再生、もう一度押すと止まります。別の曲キーを押すと前の曲は自動で止まります（「曲キーを重ねて鳴らす」をオンにすると重ねられます）。<br>
   <b>リズム（自動演奏）</b>：「パターン」を選んで「スタート」を押すと、ドラムが自動で鳴り続けます。その上でキーを叩いて遊べます。16マスの表をクリックして、自分のリズムも作れます。楽器（行）は「＋ 楽器を足す」で8つまで増やせ、× で消せます（プロファイルごとに保存）。<kbd>スペース</kbd> でスタート／ストップ、<kbd>Esc</kbd> で全部止まります。<br>
   <b>シークバー</b>：キーボードのすぐ下の設定欄の波形が、シークバーを兼ねています。白い線が今の位置で、右上に時間が出ます。波形をクリック（指でなぞって離す）すると、その位置から鳴らします。曲キー（3秒より長い音）を押すと、その曲の設定に自動で切り替わります。<br>
-  <b>プロファイル</b>：音とキーの設定をまとめて「プロファイル」として保存できます。上の「プロファイル」で切り替えます。「新しく作る」では最初の構成（いつもの・ドラムセット・ピアノ・空っぽ）を選べます。「複製する」は今の内容をコピーします。「元の音に戻す」は、そのプロファイルの最初の構成の音に戻します。<br>
+  <b>プロファイル</b>：音とキーの設定をまとめて「プロファイル」として保存できます。上の「プロファイル」で切り替えます。「新しく作る」では最初の構成（いつもの・ドラムセット・ピアノ・効果音セット・空っぽ）を選べます。「複製する」は今の内容をコピーします。「元の音に戻す」は、そのプロファイルの最初の構成の音に戻します。<br>
   <b>設定は自動で保存</b>されます（このブラウザの中だけ）。次に開いたときもそのまま使えます。<kbd>Esc</kbd> でパッドの音を全部止めます。
 </div>
+
+<details class="diag" id="diagBox">
+  <summary>診断ログ（うまく動かないときに見る）</summary>
+  <p>動きの記録です（このブラウザの中だけに、新しいもの300件まで保存）。音のファイルの中身や秘密の情報は入りません。困ったときは「コピー」して、相談するときにいっしょに貼りつけてください（Claude にも貼れます）。</p>
+  <div class="diagbtns"><button id="diagCopy">コピー</button><button id="diagClear">消す</button></div>
+  <pre id="diagText"></pre>
+</details>
 
 <input type="file" id="fileInput" accept="audio/*,video/*" multiple hidden>
 
 <script>
 (() => {
   'use strict';
+
+  // ---------- 診断ログ（あとから動きを確かめるための記録。秘密の情報は入れない） ----------
+  const diag = (() => {
+    const KEY = 'kbd-sampler-diag', MAX = 300;
+    let list = [];
+    try { list = JSON.parse(localStorage.getItem(KEY) || '[]'); if (!Array.isArray(list)) list = []; } catch (_) { list = []; }
+    let timer = null;
+    const save = () => { timer = null; try { localStorage.setItem(KEY, JSON.stringify(list.slice(-MAX))); } catch (_) {} };
+    const pad2 = n => String(n).padStart(2, '0');
+    function log(level, msg, data) {
+      const d = new Date();
+      const time = d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+      let extra = '';
+      if (data !== undefined) { try { extra = ' ' + (data instanceof Error ? (data.name + ': ' + data.message) : JSON.stringify(data)); } catch (_) { extra = ' ' + String(data); } }
+      list.push(time + ' [' + level + '] ' + msg + extra.slice(0, 300));
+      if (list.length > MAX) list = list.slice(-MAX);
+      if (level !== 'info') (level === 'error' ? console.error : console.warn)(msg, data ?? '');
+      if (!timer) timer = setTimeout(save, 500);
+      const box = document.getElementById('diagBox');
+      if (box && box.open) show();
+    }
+    function show() { const el = document.getElementById('diagText'); if (el) el.textContent = list.slice().reverse().join('\n') || '（まだ記録はありません）'; }
+    window.addEventListener('error', e => log('error', 'エラー', (e.message || '') + ' @' + (e.lineno || '?') + ':' + (e.colno || '?')));
+    window.addEventListener('unhandledrejection', e => log('error', '処理の失敗', e.reason && e.reason.message ? e.reason.message : String(e.reason)));
+    window.addEventListener('pagehide', save);
+    return { info: (m, d) => log('info', m, d), warn: (m, d) => log('warn', m, d), error: (m, d) => log('error', m, d), show, list: () => list.slice(), clear: () => { list = []; save(); show(); } };
+  })();
+  const ua = navigator.userAgent;
+  const browser = (ua.match(/(Edg|CriOS|FxiOS|Firefox|Chrome|Version)\/\d+/) || ['?'])[0].replace('Version', 'Safari');
+  const os = /iPhone|iPad/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Mac/.test(ua) ? 'Mac' : /Win/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : '?';
+  diag.info('起動', { os, browser, w: innerWidth, h: innerHeight });
 
   // ---------- キーとパッドの対応 ----------
   // 本物のキーボードと同じ並び。offset は左からのずれ（1キー＝4マス）
@@ -300,7 +342,11 @@
   limiter.attack.value = 0.003; limiter.release.value = 0.2;
   master.connect(limiter);
   limiter.connect(ctx.destination);
-  function resumeCtx() { if (ctx.state !== 'running') ctx.resume(); }
+  function resumeCtx() {
+    if (ctx.state === 'running') return;
+    const before = ctx.state;
+    Promise.resolve(ctx.resume()).then(() => diag.info('音の準備', { before, after: ctx.state }), e => diag.warn('音の準備に失敗', String(e && e.message || e)));
+  }
   // iPhone：マナーモード（消音スイッチ）でも音が出るようにする（Safari 17 以降）
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) {}
   // iPhone は「指をはなしたとき」でないと音の準備ができないことがあるので、そこでも起こす
@@ -491,6 +537,95 @@
   const NOTE = { 'ド': 261.63, 'レ': 293.66, 'ミ': 329.63, 'ファ': 349.23, 'ソ': 392.00, 'ラ': 440.00, 'シ': 493.88 };
   const SCALE = ['ド', 'レ', 'ミ', 'ファ', 'ソ', 'ラ', 'シ'];
   const noteAt = (k, oct) => ({ name: SCALE[k % 7], f: NOTE[SCALE[k % 7]] * Math.pow(2, oct + Math.floor(k / 7)) });
+  // ---------- 効果音づくりの道具 ----------
+  // add：t0 秒から dur 秒、周波数 fOf(t) の音を足す（t はその音の中での時間）
+  function add(d, t0, dur, fOf, o = {}) {
+    const wave = o.wave || 'sine', decay = o.decay || 0, amp = o.amp ?? 1, atk = o.attack ?? 0.005;
+    const a = Math.floor(t0 * SR), b = Math.min(d.length, Math.floor((t0 + dur) * SR));
+    let ph = 0, env = amp;
+    const k = Math.exp(-decay / SR), W = 2 * Math.PI / SR, relN = SR * 0.01, atkN = atk * SR;
+    for (let i = a; i < b; i++) {
+      const n = i - a;
+      ph += W * fOf(n / SR);
+      let v = Math.sin(ph);
+      if (wave === 'square') v = Math.tanh(4 * v);      // やわらかい四角い波（ゲームっぽい音）
+      else if (wave === 'tri') v = Math.asin(v) * 2 / Math.PI;
+      let g = env;
+      if (n < atkN) g *= n / atkN;
+      if (b - i < relN) g *= (b - i) / relN;            // 終わりをなめらかに
+      d[i] += v * g;
+      env *= k;
+      if (env < 1e-4) break;                             // 聞こえなくなったら計算をやめる（軽くするため）
+    }
+  }
+  // addNoise：ざーっという音を足す。lp を小さくするほど低くこもった音になる（1 でそのまま、hp でシャリシャリ）
+  function addNoise(d, t0, dur, o = {}) {
+    const decay = o.decay || 0, amp = o.amp ?? 1, lp = o.lp ?? 1, env = o.env;
+    const a = Math.floor(t0 * SR), b = Math.min(d.length, Math.floor((t0 + dur) * SR));
+    let y = 0, prev = 0;
+    for (let i = a; i < b; i++) {
+      const t = (i - a) / SR; let x = noise();
+      if (o.hp) { const h = x - prev; prev = x; x = h; }
+      y += lp * (x - y);
+      const rel = Math.min(1, (b - i) / (SR * 0.01));
+      d[i] += y * amp * (env ? env(t) : Math.exp(-t * decay)) * Math.min(1, t / 0.002) * rel;
+    }
+  }
+  const fx = (sec, fn) => makeBuffer(sec, d => fn(d));
+  const K = f => () => f;  // 一定の高さ
+  const glide = (f0, f1, dur) => t => f0 * Math.pow(f1 / f0, Math.min(1, t / dur)); // なめらかに高さを変える
+  const SFX = {
+    // 1〜0：クイズ・バラエティ
+    '1': { name: '正解（ピンポン）', make: () => fx(0.9, d => { add(d, 0, 0.25, K(1318.5), { decay: 6 }); add(d, 0.2, 0.7, K(1046.5), { decay: 4 }); }) },
+    '2': { name: '不正解（ブッブー）', make: () => fx(0.85, d => { add(d, 0, 0.22, K(150), { wave: 'square', amp: 0.6 }); add(d, 0.3, 0.5, K(150), { wave: 'square', amp: 0.6 }); }) },
+    '3': { name: 'ジャーン', make: () => fx(2.6, d => {
+        for (const f of [130.8, 261.6, 329.6, 392.0, 523.3]) for (let h = 1; h <= 4; h++) add(d, 0, 2.6, K(f * h), { amp: 0.5 / h, decay: 1.2 + h * 0.4 });
+        addNoise(d, 0, 2.6, { hp: true, decay: 1.8, amp: 0.5 }); }) },
+    '4': { name: 'ドラムロール', make: () => fx(2.0, d => {
+        for (let t = 0, k = 0; t < 1.6; t += 0.042, k++) { const g = 0.25 + 0.75 * (t / 1.6); addNoise(d, t, 0.06, { hp: true, decay: 45, amp: 0.5 * g }); add(d, t, 0.05, K(190), { decay: 60, amp: 0.3 * g }); }
+        addNoise(d, 1.62, 0.38, { hp: true, decay: 9, amp: 1 }); add(d, 1.62, 0.38, glide(160, 50, 0.2), { decay: 8, amp: 1 }); }) },
+    '5': { name: '拍手かっさい', make: () => fx(3.0, d => {
+        for (let k = 0; k < 260; k++) { const t = Math.random() * 2.7; const g = Math.min(1, t / 0.4) * Math.min(1, (2.9 - t) / 0.8);
+          addNoise(d, t, 0.05, { hp: true, decay: 120, amp: 0.35 * g * (0.5 + Math.random()), lp: 0.6 }); } }) },
+    '6': { name: 'ズコー', make: () => fx(1.1, d => { const g = glide(1400, 180, 0.85); add(d, 0, 0.9, t => g(t) * (1 + 0.02 * Math.sin(2 * Math.PI * 9 * t)), { amp: 0.8, decay: 0.8 });
+        add(d, 0.85, 0.25, glide(110, 50, 0.2), { decay: 12, amp: 0.9 }); }) },
+    '7': { name: 'チーン', make: () => fx(3.5, d => { for (const [r, a, k] of [[1, 1, 0.9], [2.76, 0.5, 1.6], [5.4, 0.25, 3], [1.006, 0.6, 0.9]]) add(d, 0, 3.5, K(1250 * r), { amp: a, decay: k, attack: 0.001 }); }) },
+    '8': { name: 'ドドン', make: () => fx(1.0, d => { for (const [t0, f0, f1] of [[0, 130, 70], [0.22, 125, 62]]) {
+        add(d, t0, 0.7, glide(f0, f1, 0.15), { decay: 5 }); add(d, t0, 0.5, glide(f0 * 2, f1 * 2, 0.15), { decay: 9, amp: 0.35 }); addNoise(d, t0, 0.08, { decay: 40, amp: 0.4, lp: 0.25 }); } }) },
+    '9': { name: 'キラーン', make: () => fx(1.4, d => { for (let k = 0; k < 5; k++) add(d, k * 0.06, 1.2, glide(2000 + k * 300, 4200 + k * 300, 0.3), { amp: 0.35, decay: 3 + k, attack: 0.002 }); }) },
+    '0': { name: 'ポン', make: () => fx(0.35, d => add(d, 0, 0.35, glide(700, 380, 0.08), { decay: 16 })) },
+    // Q〜P：ゲーム
+    'Q': { name: 'お金（チャリン）', make: () => fx(0.8, d => { for (const t0 of [0, 0.07]) for (const f of [3100, 4250, 5600]) add(d, t0, 0.7, K(f + t0 * 900), { amp: 0.4, decay: 7, attack: 0.001 }); }) },
+    'W': { name: 'ジャンプ', make: () => fx(0.3, d => add(d, 0, 0.3, glide(260, 900, 0.22), { wave: 'square', amp: 0.5, decay: 4 })) },
+    'E': { name: 'パワーアップ', make: () => fx(0.9, d => { [262, 330, 392, 523, 659, 784, 1047, 1319].forEach((f, k) => add(d, k * 0.07, 0.12, K(f), { wave: 'square', amp: 0.45, decay: 8 })); }) },
+    'R': { name: 'ビーム', make: () => DEF['E'].make() },
+    'T': { name: '爆発', make: () => fx(2.2, d => { addNoise(d, 0, 2.2, { lp: 0.06, decay: 1.8, amp: 3 }); addNoise(d, 0, 0.3, { lp: 0.3, decay: 12, amp: 1 }); add(d, 0, 1.2, glide(90, 30, 0.8), { decay: 3, amp: 0.8 }); }) },
+    'Y': { name: 'ワープ', make: () => fx(1.0, d => add(d, 0, 1.0, t => 220 * Math.pow(2, t * 4) * (1 + 0.15 * Math.sin(2 * Math.PI * 14 * t)), { amp: 0.6, decay: 1 })) },
+    'U': { name: 'ダメージ', make: () => fx(0.4, d => { add(d, 0, 0.35, glide(500, 90, 0.3), { wave: 'square', amp: 0.5, decay: 5 }); addNoise(d, 0, 0.2, { decay: 20, amp: 0.4, lp: 0.4 }); }) },
+    'I': { name: '回復', make: () => fx(1.3, d => { [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, k) => add(d, k * 0.11, 0.5, K(f), { amp: 0.4, decay: 5, wave: 'tri' })); }) },
+    'O': { name: 'レーザー連射', make: () => fx(0.5, d => { for (const t0 of [0, 0.13, 0.26]) add(d, t0, 0.12, glide(1800, 300, 0.11), { wave: 'tri', amp: 0.5 }); }) },
+    'P': { name: 'ゲームオーバー', make: () => fx(1.9, d => { [392, 370, 349, 330].forEach((f, k) => add(d, k * 0.32, k === 3 ? 0.9 : 0.3, K(f), { wave: 'square', amp: 0.45, decay: k === 3 ? 2 : 3 })); }) },
+    // A〜L：身のまわり
+    'A': { name: '時計（チクタク）', make: () => fx(2.0, d => { for (let k = 0; k < 4; k++) { add(d, k * 0.5, 0.03, K(k % 2 ? 1700 : 2200), { decay: 150, attack: 0.0005 }); addNoise(d, k * 0.5, 0.02, { hp: true, decay: 300, amp: 0.4 }); } }) },
+    'S': { name: '電話（プルルル）', make: () => fx(1.6, d => add(d, 0, 1.2, t => 1400 + 250 * Math.sign(Math.sin(2 * Math.PI * 16 * t)), { amp: 0.5 })) },
+    'D': { name: '目覚まし（ジリリ）', make: () => fx(1.8, d => { for (let t = 0; t < 1.7; t += 0.04) { add(d, t, 0.03, K(1900), { wave: 'tri', amp: 0.4, decay: 30 }); add(d, t, 0.03, K(3800), { amp: 0.15, decay: 40 }); } }) },
+    'F': { name: '心臓（ドクン）', make: () => fx(0.9, d => { for (const [t0, f, a] of [[0, 70, 1], [0.24, 62, 0.75]]) {
+        add(d, t0, 0.35, glide(f, f * 0.65, 0.1), { decay: 13, amp: a }); add(d, t0, 0.25, glide(f * 2.5, f * 1.6, 0.1), { decay: 22, amp: 0.4 * a }); addNoise(d, t0, 0.05, { lp: 0.15, decay: 60, amp: 0.5 * a }); } }) },
+    'G': { name: '水滴（ポチャン）', make: () => fx(0.45, d => add(d, 0, 0.45, t => t < 0.06 ? 500 + 1400 * (t / 0.06) : 1900, { decay: 12, attack: 0.001 })) },
+    'H': { name: '泡（ポコポコ）', make: () => fx(1.3, d => { for (let k = 0; k < 9; k++) { const t0 = k * 0.12 + Math.random() * 0.05, f = 350 + Math.random() * 500; add(d, t0, 0.12, glide(f, f * 2.2, 0.08), { decay: 25, amp: 0.6 }); } }) },
+    'J': { name: '足音', make: () => fx(1.6, d => { for (let k = 0; k < 4; k++) { add(d, k * 0.4, 0.12, glide(110, 70, 0.05), { decay: 35, amp: 0.8 }); add(d, k * 0.4, 0.1, glide(260, 180, 0.05), { decay: 45, amp: 0.35 }); addNoise(d, k * 0.4, 0.08, { lp: 0.35, decay: 50, amp: 0.8 }); } }) },
+    'K': { name: 'ノック（コンコン）', make: () => fx(0.5, d => { for (const t0 of [0, 0.17]) { add(d, t0, 0.12, glide(320, 230, 0.05), { decay: 40, attack: 0.001 }); addNoise(d, t0, 0.04, { lp: 0.5, decay: 90, amp: 0.5 }); } }) },
+    'L': { name: '風', make: () => fx(3.5, d => addNoise(d, 0, 3.5, { lp: 0.03, amp: 6, env: t => Math.sin(Math.PI * t / 3.5) * (0.6 + 0.4 * Math.sin(2 * Math.PI * 0.7 * t)) })) },
+    // Z〜M：雰囲気・和
+    'Z': { name: '雨', make: () => fx(3.5, d => { addNoise(d, 0, 3.5, { hp: true, amp: 0.25, env: t => Math.min(1, t / 0.5) * Math.min(1, (3.5 - t) / 0.5) });
+        for (let k = 0; k < 120; k++) addNoise(d, Math.random() * 3.3, 0.02, { hp: true, decay: 250, amp: 0.4 + Math.random() * 0.4 }); }) },
+    'X': { name: '雷', make: () => fx(3.5, d => { addNoise(d, 0, 0.25, { decay: 10, amp: 1.2, lp: 0.5 }); addNoise(d, 0.05, 3.4, { lp: 0.02, amp: 8, env: t => Math.exp(-t * 1.2) * (0.6 + 0.4 * Math.sin(2 * Math.PI * 1.7 * t)) }); }) },
+    'C': { name: 'サイレン（ピーポー）', make: () => fx(2.5, d => { for (let k = 0; k < 4; k++) add(d, k * 0.6, 0.6, K(k % 2 ? 770 : 960), { amp: 0.6, wave: 'tri' }); }) },
+    'V': { name: '鐘（ゴーン）', make: () => fx(5.0, d => { for (const [r, a, k] of [[1, 1, 0.6], [2.0, 0.6, 0.9], [2.76, 0.4, 1.3], [1.004, 0.7, 0.6], [5.4, 0.15, 2.5]]) add(d, 0, 5, K(110 * r), { amp: a, decay: k, attack: 0.003 }); }) },
+    'B': { name: '拍子木（カン）', make: () => fx(0.6, d => { for (const t0 of [0, 0.28]) { add(d, t0, 0.25, K(2300), { decay: 30, attack: 0.0005 }); add(d, t0, 0.25, K(3500), { decay: 45, amp: 0.5, attack: 0.0005 }); } }) },
+    'N': { name: '木魚（ポク）', make: () => fx(0.35, d => { add(d, 0, 0.3, glide(820, 700, 0.03), { decay: 28, attack: 0.001 }); add(d, 0, 0.1, K(1650), { decay: 60, amp: 0.3 }); }) },
+    'M': { name: '口笛（ヒュー）', make: () => fx(1.0, d => { const g = glide(700, 2100, 0.7); add(d, 0, 0.9, t => g(t) * (1 + 0.015 * Math.sin(2 * Math.PI * 6 * t)), { amp: 0.7, attack: 0.05, decay: 0.5 }); }) },
+  };
   const TEMPLATES = {
     standard: {
       name: 'いつもの（ドラム・音階・効果音いろいろ）',
@@ -555,6 +690,11 @@
         return o;
       })(),
       rhythm: { preset: 'empty', rows: ['KeyZ', 'KeyC', 'KeyB', 'KeyA'] },
+    },
+    sfx: {
+      name: '効果音セット（クイズ・ゲーム・身のまわり）',
+      def: SFX,
+      rhythm: { preset: 'four', rows: ['KeyN', 'Digit0', 'KeyA', 'KeyG'] }, // 木魚・ポン・時計・水滴
     },
     empty: {
       name: '空っぽ（自分の音を入れていく）',
@@ -638,7 +778,7 @@
         tx.objectStore(STORE).put(padRecord(p), keyFor(curProf, CODES[i]));
         tx.oncomplete = res; tx.onerror = () => rej(tx.error);
       });
-    } catch (e) { console.warn('保存できませんでした', e); }
+    } catch (e) { diag.warn('保存できませんでした', e); }
   }
   const saveTimers = {};
   function saveLater(i) { clearTimeout(saveTimers[i]); saveTimers[i] = setTimeout(() => { delete saveTimers[i]; savePad(i); }, 300); }
@@ -669,7 +809,7 @@
         cur.onsuccess = () => { const c = cur.result; if (c) { out.push([c.key, c.value]); c.continue(); } else res(out); };
         cur.onerror = () => rej(cur.error);
       });
-    } catch (e) { console.warn('読み込めませんでした', e); return; }
+    } catch (e) { diag.warn('読み込めませんでした', e); return; }
     // 前の版は「0〜15の番号」で保存していたので、キーの名前に置きかえる
     const oldRows = rows.filter(([k]) => typeof k === 'number');
     if (oldRows.length) {
@@ -685,7 +825,7 @@
           }
           tx.oncomplete = res; tx.onerror = () => rej(tx.error);
         });
-      } catch (e) { console.warn('引きつぎに失敗しました', e); }
+      } catch (e) { diag.warn('引きつぎに失敗しました', e); }
       // 新しい形で保存したものがあれば、そちらを優先する
       const m = new Map();
       for (const [k, v] of oldRows) if (OLD_CODES[k]) m.set(OLD_CODES[k], v);
@@ -700,7 +840,7 @@
       let buffer = null;
       if (v.blob) {
         try { buffer = await decodeBlob(v.blob); }
-        catch (e) { console.warn('音を読み込めませんでした', e); }
+        catch (e) { diag.warn('音を読み込めませんでした', e); }
       }
       if (token !== loadToken) return; // 読み込み中にプロファイルが切り替わった
       const p = pads[i];
@@ -1058,7 +1198,7 @@
       try {
         await setPadBlob(i, f, f.name.replace(/\.[^.]+$/, ''), false);
         ok++; i++;
-      } catch (e) { ng.push(f.name); }
+      } catch (e) { ng.push(f.name); diag.warn('ファイルを読み込めませんでした', { type: f.type, size: f.size, err: String(e && e.message || e) }); }
     }
     select(Math.min(startIndex + Math.max(ok - 1, 0), pads.length - 1));
     drawPanel();
@@ -1282,6 +1422,7 @@
       try { const r = localStorage.getItem(rhythmLsKey()); if (r) localStorage.setItem('kbd-sampler-rhythm|' + id, r); } catch (_) {}
     }
     profiles.push({ id, name, tmpl: t });
+    diag.info('プロファイル作成', { how: profAction, tmpl: t });
     await switchProfile(id);
     setMsg(profAction === 'copy' ? '「' + name + '」を作りました（今の内容をコピー）。'
       : '「' + name + '」を作りました（最初の構成：' + TEMPLATES[t].name + '）。');
@@ -1322,6 +1463,7 @@
     await flushSaves();
     curProf = id;
     curTmplId = curProfTmpl();
+    diag.info('プロファイル切り替え', { tmpl: curTmplId, n: profiles.length });
     saveProfiles(); renderProfiles();
     resetPadsToTemplate();
     panelPos = 0;
@@ -1510,11 +1652,13 @@
     rNext = ctx.currentTime + 0.08;
     rhythmSchedule();
     rTimer = setInterval(rhythmSchedule, 25);
+    diag.info('リズム開始', { preset: rs.preset, bpm: rs.bpm, rows: rs.rows.length, audio: ctx.state });
     rui.play.textContent = '■ ストップ'; rui.play.classList.add('on');
   }
   function stopRhythm() {
     if (!rOn) return;
     rOn = false; clearInterval(rTimer); rTimer = null; rQueue = [];
+    diag.info('リズム停止');
     const t = ctx.currentTime;
     lastHit.forEach((h, i) => { if (h) { try { h.g.gain.setTargetAtTime(0, t, 0.01); h.src.stop(t + 0.06); } catch (_) {} lastHit[i] = null; } });
     showStep(-1);
@@ -1573,10 +1717,19 @@
   padEls[selected].classList.add('sel');
   drawPanel();
   loadAll().then(drawPanel);
+  diag.info('準備完了', { sampleRate: ctx.sampleRate, state: ctx.state, tmpl: curTmplId, profiles: profiles.length });
+  $('diagBox').addEventListener('toggle', () => diag.show());
+  $('diagClear').addEventListener('click', () => diag.clear());
+  $('diagCopy').addEventListener('click', async () => {
+    const text = diag.list().reverse().join('\n'); // 画面と同じく新しい順
+    try { await navigator.clipboard.writeText(text); $('diagCopy').textContent = 'コピーしました'; }
+    catch (_) { const r = document.createRange(); r.selectNodeContents($('diagText')); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); $('diagCopy').textContent = '選択しました（コピーしてください）'; }
+    setTimeout(() => { $('diagCopy').textContent = 'コピー'; }, 2000);
+  });
 
   // テスト用に中を見られるようにしておく
   window.__sampler = { pads, voices, ctx, play, stopAll, select: i => select(i), LABELS, CODES,
-    profiles: () => profiles, curProf: () => curProf, panelPos: () => panelPos, rhythm: () => ({ on: rOn, rs, step: rShown }) };
+    diag, profiles: () => profiles, curProf: () => curProf, panelPos: () => panelPos, rhythm: () => ({ on: rOn, rs, step: rShown }) };
 })();
 </script>
 </body>
