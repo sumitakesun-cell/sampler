@@ -36,6 +36,7 @@
   .master label { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--sub); }
 
   main { padding: 0 16px 16px; max-width: 1240px; margin: 0 auto; }
+  aside .wavebox canvas, aside .wavebox i { pointer-events: none; }
   aside .rows { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 20px; }
   @media (max-width: 820px) { aside .rows { grid-template-columns: minmax(0, 1fr); } }
   aside .btns { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -54,19 +55,6 @@
   #profTmplBox[hidden] { display: none; }
   button.danger { border-color: var(--accent); color: var(--accent); }
 
-  /* 鳴っている音のシークバー（横いっぱいに長く） */
-  .seek { max-width: 1240px; margin: 0 auto 16px; padding: 0 16px; }
-  .seek .in { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px 12px; }
-  .seek .top { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-  .seek .k { display: inline-block; min-width: 30px; text-align: center; border-radius: 8px; padding: 2px 6px; background: var(--c, var(--line)); color: #111; font-weight: 700; }
-  .seek .nm { flex: 1; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .seek .tm { font-size: 15px; font-variant-numeric: tabular-nums; color: var(--text); }
-  .seek .bar { position: relative; height: 56px; border-radius: 10px; background: #111319; overflow: hidden; cursor: pointer; touch-action: none; }
-  .seek .bar canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-  .seek .bar .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(255,255,255,.12); pointer-events: none; }
-  .seek .bar .head { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; left: 0; background: #fff; box-shadow: 0 0 6px rgba(255,255,255,.9); pointer-events: none; }
-  .seek.idle .bar { cursor: default; }
-  .seek.idle .bar .head { display: none; }
 
   /* 本物のキーボードと同じように、段ごとに少しずつ右へずらして並べる（1キー＝4マス） */
   .pads { display: grid; grid-template-columns: repeat(42, minmax(0, 1fr)); row-gap: 6px; padding: 16px; max-width: 1240px; margin: 0 auto; }
@@ -91,8 +79,11 @@
   .pad .pos { position: absolute; right: 4px; bottom: 3px; font-size: 11px; font-variant-numeric: tabular-nums; background: rgba(0,0,0,.6);
     color: #fff; padding: 0 4px; border-radius: 4px; display: none; }
   .pad.on .pos.long { display: block; }
-  .wavebox { position: relative; touch-action: none; cursor: ew-resize; }
-  #wave { height: 110px; }
+  .wavebox { position: relative; touch-action: none; cursor: pointer; }
+  .wavebox .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(255,255,255,.10); pointer-events: none; border-radius: 8px 0 0 8px; }
+  #wave { height: 120px; }
+  aside h2 .ptime { margin-left: auto; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  aside h2 .pname { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40vw; color: var(--sub); }
   #pStart { accent-color: #3ecf8e; } #pEnd { accent-color: #ff5a4e; }
   .wavehint { font-size: 12px; color: var(--sub); margin: 4px 0 0; }
   .wavebox .head { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; display: none; box-shadow: 0 0 4px rgba(255,255,255,.8); }
@@ -112,7 +103,10 @@
   .rhythm select { background: var(--card2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font-size: 14px; }
   .rhythm #rBpmV { min-width: 3.2em; color: var(--text); font-variant-numeric: tabular-nums; }
   .rgrid { display: grid; gap: 4px; }
-  .rrow { display: grid; grid-template-columns: 150px repeat(16, minmax(0, 1fr)); gap: 3px; align-items: center; }
+  .rrow { display: grid; grid-template-columns: 150px repeat(16, minmax(0, 1fr)) 34px; gap: 3px; align-items: center; }
+  .rdel { height: 30px; padding: 0; font-size: 16px; color: var(--sub); }
+  .rdel:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
+  .radd { margin-top: 8px; }
   .rrow select { width: 100%; min-width: 0; }
   .rcell { height: 30px; border-radius: 5px; background: var(--card2); border: 1px solid var(--line); padding: 0; cursor: pointer; }
   .rcell.beat { background: #2e3240; } /* 拍の頭（1・5・9・13マス目）を少し明るく */
@@ -122,7 +116,8 @@
   .rhint { font-size: 12px; color: var(--sub); margin: 8px 0 0; }
   @media (max-width: 700px) {
     .rrow { grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 2px; }
-    .rrow select { grid-column: 1 / -1; }
+    .rrow select { grid-column: 1 / 15; }
+    .rrow .rdel { grid-column: 15 / 17; grid-row: 1; height: 32px; }
     .rcell { height: 26px; border-radius: 3px; }
   }
   .pad.drop { border-style: dashed; border-color: var(--ok); }
@@ -188,49 +183,19 @@
 
 <section class="pads" id="pads"></section>
 
-<section class="seek idle" id="seek">
-  <div class="in">
-    <div class="top">
-      <span class="k" id="seekKey">－</span>
-      <span class="nm" id="seekName">キーを押すと、ここに位置が出ます</span>
-      <span class="tm" id="seekTime">0:00 / 0:00</span>
-    </div>
-    <div class="bar" id="seekBar" title="クリックした位置から鳴らします">
-      <canvas id="seekWave" width="1200" height="112"></canvas>
-      <i class="fill" id="seekFill"></i>
-      <i class="head" id="seekHead"></i>
-    </div>
-  </div>
-</section>
-
-<section class="rhythm" id="rhythm">
-  <div class="in">
-    <div class="top">
-      <h2>リズム（自動演奏）</h2>
-      <button id="rPlay">▶ スタート</button>
-      <label for="rPreset">パターン
-        <select id="rPreset"></select>
-      </label>
-      <label for="rBpm">速さ <input type="range" id="rBpm" min="60" max="200" step="1" value="100"> <span id="rBpmV">100</span></label>
-    </div>
-    <div class="rgrid" id="rGrid"></div>
-    <p class="rhint">マスをクリックすると、鳴らす・鳴らさないを切り替えられます。左の欄で、その行で鳴らすキーを選べます（自分で入れた音も使えます）。<kbd>スペース</kbd> でスタート／ストップ。</p>
-  </div>
-</section>
-
 <main>
   <aside id="panel">
-    <h2><span class="k" id="pKey">Z</span><span>の設定</span></h2>
+    <h2><span class="k" id="pKey">Z</span><span>の設定</span><span class="pname" id="pTitle"></span><span class="ptime" id="pTime">0:00 / 0:00</span></h2>
     <div class="row">
       <label for="pName">名前</label>
       <input type="text" id="pName" maxlength="20">
     </div>
     <div class="wavebox">
       <canvas id="wave" width="580" height="160"></canvas>
+      <i class="fill" id="waveFill"></i>
       <i class="head" id="waveHead"></i>
-      <span class="wavepos" id="wavePos"></span>
     </div>
-    <p class="wavehint">波形の上で、緑（はじめ）・赤（おわり）の線をつかんで動かせます。</p>
+    <p class="wavehint">波形をクリックすると、その位置から鳴らします（シークバー）。緑（はじめ）・赤（おわり）の線の近くをつかむと、線を動かせます。曲キーを押すと、その曲の設定に自動で切り替わります。</p>
     <div class="rows">
     <div class="row">
       <label for="pStart"><span><b class="dot" style="color:#3ecf8e">●</b> はじめ（鳴らし始める位置）</span><span id="vStart"></span></label>
@@ -269,15 +234,32 @@
   </aside>
 </main>
 
+
+<section class="rhythm" id="rhythm">
+  <div class="in">
+    <div class="top">
+      <h2>リズム（自動演奏）</h2>
+      <button id="rPlay">▶ スタート</button>
+      <label for="rPreset">パターン
+        <select id="rPreset"></select>
+      </label>
+      <label for="rBpm">速さ <input type="range" id="rBpm" min="60" max="200" step="1" value="100"> <span id="rBpmV">100</span></label>
+    </div>
+    <div class="rgrid" id="rGrid"></div>
+    <button class="radd" id="rAdd">＋ 楽器を足す</button>
+    <p class="rhint">マスをクリックすると、鳴らす・鳴らさないを切り替えられます。左の欄で、その行で鳴らすキーを選べます（自分で入れた音も使えます）。「＋ 楽器を足す」で行を増やし（8行まで）、右の × で消せます。<kbd>スペース</kbd> でスタート／ストップ。</p>
+  </div>
+</section>
+
+
 <div class="take" id="take"></div>
 
 <div class="help">
   <b>使い方</b>：画面のパッドは、キーボードと同じ並びです（<kbd>1</kbd>〜<kbd>0</kbd>・<kbd>Q</kbd>〜<kbd>P</kbd>・<kbd>A</kbd>〜<kbd>L</kbd>・<kbd>Z</kbd>〜<kbd>M</kbd> の36個）。キーを押すと同じ文字のパッドが鳴ります（日本語入力のままでも鳴ります）。パッドをクリック・タップしても鳴ります。<br>
   <b>曲をキーに入れる</b>：パッドをクリックして選び「音のファイルを入れる」を押すか、曲のファイルをパッドへドラッグ＆ドロップします。長い音（8秒より長いもの）は自動で「曲向け」になり、キーを押すと再生、もう一度押すと止まります。別の曲キーを押すと前の曲は自動で止まります（「曲キーを重ねて鳴らす」をオンにすると重ねられます）。<br>
-  <b>リズム（自動演奏）</b>：「パターン」を選んで「スタート」を押すと、ドラムが自動で鳴り続けます。その上でキーを叩いて遊べます。16マスの表をクリックして、自分のリズムも作れます（プロファイルごとに保存）。<kbd>スペース</kbd> でスタート／ストップ、<kbd>Esc</kbd> で全部止まります。<br>
-  <b>シークバー</b>：キーボードの下の長いバーに、鳴っている音（曲があれば曲）の位置と時間、はじめ（緑）・おわり（赤）の位置が出ます。バーをクリック（指でなぞって離す）すると、その位置から鳴らします。<br>
+  <b>リズム（自動演奏）</b>：「パターン」を選んで「スタート」を押すと、ドラムが自動で鳴り続けます。その上でキーを叩いて遊べます。16マスの表をクリックして、自分のリズムも作れます。楽器（行）は「＋ 楽器を足す」で8つまで増やせ、× で消せます（プロファイルごとに保存）。<kbd>スペース</kbd> でスタート／ストップ、<kbd>Esc</kbd> で全部止まります。<br>
+  <b>シークバー</b>：キーボードのすぐ下の設定欄の波形が、シークバーを兼ねています。白い線が今の位置で、右上に時間が出ます。波形をクリック（指でなぞって離す）すると、その位置から鳴らします。曲キー（3秒より長い音）を押すと、その曲の設定に自動で切り替わります。<br>
   <b>プロファイル</b>：音とキーの設定をまとめて「プロファイル」として保存できます。上の「プロファイル」で切り替えます。「新しく作る」では最初の構成（いつもの・ドラムセット・ピアノ・空っぽ）を選べます。「複製する」は今の内容をコピーします。「元の音に戻す」は、そのプロファイルの最初の構成の音に戻します。<br>
-  <b>再生位置</b>：鳴っている間は、パッドと設定欄の波形に白い線で「今ここ」が出ます。3秒より長い音は、経過時間も出ます。<br>
   <b>設定は自動で保存</b>されます（このブラウザの中だけ）。次に開いたときもそのまま使えます。<kbd>Esc</kbd> でパッドの音を全部止めます。
 </div>
 
@@ -768,7 +750,8 @@
     // 再生位置を計算するための記録（t0 に off 秒の位置から rate 倍の速さで進む）
     const v = { src, g, t0: ctx.currentTime, off: from, rate: src.playbackRate.value, loop: p.mode === 'loop', s, e, dur };
     voices.set(i, v);
-    pickSeek(i);
+    // 曲など長い音を鳴らしたら、その設定（シークバー）を出す
+    if (!seek && isLong(i) && selected !== i) select(i);
     src.onended = () => { if (voices.get(i) === v) { voices.delete(i); light(i); } };
     light(i);
   }
@@ -837,7 +820,10 @@
   }
   const mmss = t => { t = Math.max(0, t); const m = Math.floor(t / 60), x = Math.floor(t % 60); return m + ':' + String(x).padStart(2, '0'); };
   const LONG_SEC = 3; // これより長い音だけ、経過時間の数字も出す
-  const waveHead = document.getElementById('waveHead'), wavePos = document.getElementById('wavePos');
+  const waveHead = document.getElementById('waveHead'), waveFill = document.getElementById('waveFill'), pTime = document.getElementById('pTime');
+  let panelPos = 0;   // 選んでいるパッドの今の位置（秒）。止めたあとも、止めた位置を覚えておく
+  let waveDrag = null; // 波形をつかんでいるとき { mode: 'start' | 'end' | 'seek', pos }
+  const isLong = i => !!(pads[i].buffer && pads[i].buffer.duration > LONG_SEC);
   function tick() {
     for (const [i, v] of voices) {
       const pos = posOf(v), el = padEls[i];
@@ -847,16 +833,20 @@
       pe.classList.toggle('long', long);
       if (long) pe.textContent = mmss(pos) + ' / ' + mmss(v.dur);
     }
-    updateSeek();
-    const sv = voices.get(selected);
-    if (sv) {
-      const pos = posOf(sv);
-      waveHead.style.display = 'block';
-      waveHead.style.left = (pos / sv.dur * 100) + '%';
-      wavePos.style.display = 'block';
-      wavePos.textContent = (sv.dur > LONG_SEC ? mmss(pos) + ' / ' + mmss(sv.dur) : pos.toFixed(2) + '秒');
-    } else if (waveHead.style.display !== 'none') {
-      waveHead.style.display = 'none'; wavePos.style.display = 'none';
+    // 設定欄の波形（シークバー）：選んでいるパッドの位置と時間
+    const sp = pads[selected], sv = voices.get(selected);
+    if (sv) panelPos = posOf(sv);
+    if (sp.buffer) {
+      const dur = sp.buffer.duration;
+      const pos = waveDrag && waveDrag.mode === 'seek' ? waveDrag.pos : panelPos;
+      const f = Math.min(1, Math.max(0, pos / dur));
+      const show = !!sv || pos > 0 || !!waveDrag;
+      waveHead.style.display = show ? 'block' : 'none';
+      waveHead.style.left = (f * 100) + '%';
+      waveFill.style.width = show ? (f * 100) + '%' : '0';
+      pTime.textContent = dur < 10 ? pos.toFixed(2) + '秒 / ' + dur.toFixed(2) + '秒' : mmss(pos) + ' / ' + mmss(dur);
+    } else {
+      waveHead.style.display = 'none'; waveFill.style.width = '0'; pTime.textContent = '（空き）';
     }
     requestAnimationFrame(tick);
   }
@@ -933,7 +923,6 @@
     el.querySelector('.badge').textContent = MODE_BADGE[p.mode] || '';
     drawWave(el.querySelector('canvas'), p, cssColor(i));
     if (i === selected) drawPanel();
-    if (i === seekIdx) drawSeek();
     if (rhythmReady) refreshRhythmNames();
   }
 
@@ -945,6 +934,7 @@
   function select(i) {
     if (selected === i) return;
     selected = i;
+    panelPos = 0;
     padEls.forEach((el, k) => el.classList.toggle('sel', k === i));
     drawPanel();
   }
@@ -953,6 +943,7 @@
     const p = pads[selected];
     panel.style.setProperty('--c', cssColor(selected));
     ui.key.textContent = LABELS[selected];
+    $('pTitle').textContent = p.name ? '「' + p.name + '」' : '';
     if (document.activeElement !== ui.name) ui.name.value = p.name;
     ui.start.value = p.start; ui.end.value = p.end; ui.vol.value = p.vol; ui.pitch.value = p.pitch; ui.mode.value = p.mode;
     ui.vStart.textContent = fmtSec(p.start);
@@ -976,15 +967,16 @@
       saveLater(selected);
     });
   }
-  // 波形の上で、はじめ・おわりの線を直接つかんで動かす（近いほうの線が動く）
+  // 波形（シークバー）の操作：線の近くをつかむと はじめ・おわり が動き、ほかの場所はその位置から鳴らす
   {
     const box = ui.wave.parentElement;
-    let drag = null;
     const fracAt = e => { const r = ui.wave.getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); };
+    const pxAt = e => e.clientX - ui.wave.getBoundingClientRect().left;
     const apply = f => {
       const p = pads[selected];
-      if (drag === 'start') p.start = Math.min(f, p.end - 0.001);
-      else p.end = Math.max(f, p.start + 0.001);
+      if (waveDrag.mode === 'start') p.start = Math.min(f, p.end - 0.001);
+      else if (waveDrag.mode === 'end') p.end = Math.max(f, p.start + 0.001);
+      else { waveDrag.pos = f * p.buffer.duration; return; }
       p.start = Math.max(0, p.start); p.end = Math.min(1, p.end);
       drawPad(selected); saveLater(selected);
     };
@@ -992,15 +984,31 @@
       const p = pads[selected];
       if (!p.buffer) return;
       e.preventDefault();
-      const f = fracAt(e);
-      drag = Math.abs(f - p.start) <= Math.abs(f - p.end) ? 'start' : 'end';
-      // 2本が重なっているときは、動かす向きで決める
-      if (Math.abs(p.start - p.end) < 0.01) drag = f < p.start ? 'start' : 'end';
+      const w = ui.wave.getBoundingClientRect().width, x = pxAt(e);
+      const ds = Math.abs(x - p.start * w), de = Math.abs(x - p.end * w);
+      const grab = e.pointerType === 'touch' ? 22 : 10; // 指は少し広めにつかめるように
+      let mode = 'seek';
+      if (Math.min(ds, de) <= grab) {
+        mode = ds <= de ? 'start' : 'end';
+        if (Math.abs(ds - de) < 1) mode = x < p.start * w ? 'start' : 'end'; // 2本が重なっているとき
+      }
+      waveDrag = { mode, pos: 0, id: e.pointerId };
       try { box.setPointerCapture(e.pointerId); } catch (_) {}
-      apply(f);
+      apply(fracAt(e));
     });
-    box.addEventListener('pointermove', e => { if (drag) apply(fracAt(e)); });
-    const end = () => { drag = null; };
+    box.addEventListener('pointermove', e => {
+      if (waveDrag && waveDrag.id === e.pointerId) { apply(fracAt(e)); return; }
+      // 線の近くでは、つかめる形の矢印にする
+      const p = pads[selected];
+      if (!p.buffer || e.pointerType !== 'mouse') return;
+      const w = ui.wave.getBoundingClientRect().width, x = pxAt(e);
+      box.style.cursor = Math.min(Math.abs(x - p.start * w), Math.abs(x - p.end * w)) <= 10 ? 'ew-resize' : 'pointer';
+    });
+    const end = e => {
+      if (!waveDrag || waveDrag.id !== e.pointerId) return;
+      const d = waveDrag; waveDrag = null;
+      if (d.mode === 'seek' && e.type !== 'pointercancel') { panelPos = d.pos; play(selected, d.pos); }
+    };
     box.addEventListener('pointerup', end);
     box.addEventListener('pointercancel', end);
   }
@@ -1203,75 +1211,6 @@
   });
 
 
-  // ---------- シークバー（鳴っている音の位置を長いバーで出す） ----------
-  let seekIdx = -1, seekPos = 0, seekDrag = null;
-  const seekEl = $('seek'), seekBar = $('seekBar'), seekWave = $('seekWave'), seekFill = $('seekFill'), seekHead = $('seekHead');
-  const isLong = i => pads[i].buffer && pads[i].buffer.duration > LONG_SEC;
-  // どの音をバーに出すか：長い音（曲など）を優先し、短い音で曲の表示が消えないようにする
-  function pickSeek(i) {
-    if (seekIdx === i) return;
-    if (seekIdx < 0 || isLong(i) || !isLong(seekIdx)) { seekIdx = i; seekPos = 0; drawSeek(); }
-  }
-  function drawSeek() {
-    if (seekIdx < 0) {
-      seekEl.classList.add('idle');
-      $('seekKey').textContent = '－'; seekEl.style.removeProperty('--c');
-      $('seekName').textContent = 'キーを押すと、ここに位置が出ます';
-      $('seekTime').textContent = '0:00 / 0:00';
-      seekWave.getContext('2d').clearRect(0, 0, seekWave.width, seekWave.height);
-      seekFill.style.width = '0'; seekHead.style.left = '0';
-      return;
-    }
-    const p = pads[seekIdx];
-    seekEl.classList.remove('idle');
-    seekEl.style.setProperty('--c', cssColor(seekIdx));
-    $('seekKey').textContent = LABELS[seekIdx];
-    $('seekName').textContent = p.name || '（名前なし）';
-    // バーの幅に合わせて描く（くっきり見えるように）
-    fitCanvas(seekWave);
-    drawWave(seekWave, p, cssColor(seekIdx), true);
-  }
-  function showSeekAt(pos, dur) {
-    const f = dur > 0 ? Math.min(1, Math.max(0, pos / dur)) : 0;
-    seekFill.style.width = (f * 100) + '%';
-    seekHead.style.left = (f * 100) + '%';
-    // 短い音は「0.23秒 / 0.60秒」、長い音は「0:05 / 3:20」で出す
-    $('seekTime').textContent = dur < 10 ? pos.toFixed(2) + '秒 / ' + dur.toFixed(2) + '秒' : mmss(pos) + ' / ' + mmss(dur);
-  }
-  function updateSeek() {
-    if (seekIdx < 0) return;
-    const p = pads[seekIdx];
-    if (!p.buffer) return;
-    const dur = p.buffer.duration;
-    if (seekDrag) { showSeekAt(seekDrag.pos, dur); return; }
-    const v = voices.get(seekIdx);
-    if (v) seekPos = posOf(v);
-    showSeekAt(seekPos, dur);
-  }
-  function posFromEvent(e) {
-    const r = seekBar.getBoundingClientRect();
-    const f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
-    return f * pads[seekIdx].buffer.duration;
-  }
-  seekBar.addEventListener('pointerdown', e => {
-    if (seekIdx < 0) return;
-    e.preventDefault();
-    try { seekBar.setPointerCapture(e.pointerId); } catch (_) {}
-    seekDrag = { id: e.pointerId, pos: posFromEvent(e) };
-  });
-  seekBar.addEventListener('pointermove', e => { if (seekDrag && seekDrag.id === e.pointerId) seekDrag.pos = posFromEvent(e); });
-  const seekEnd = e => {
-    if (!seekDrag || seekDrag.id !== e.pointerId) return;
-    const pos = seekDrag.pos;
-    seekDrag = null;
-    if (e.type === 'pointercancel') return;
-    seekPos = pos;
-    play(seekIdx, pos); // その位置から鳴らす
-  };
-  seekBar.addEventListener('pointerup', seekEnd);
-  seekBar.addEventListener('pointercancel', seekEnd);
-  window.addEventListener('resize', () => { if (seekIdx >= 0) drawSeek(); drawPanel(); });
-
   // ---------- プロファイルの画面 ----------
   const prof = { sel: $('profSel'), btns: $('profBtns'), form: $('profForm'), name: $('profName'), ask: $('profAsk'), askText: $('profAskText') };
   let profAction = null; // 'new' | 'copy' | 'rename'
@@ -1385,7 +1324,7 @@
     curTmplId = curProfTmpl();
     saveProfiles(); renderProfiles();
     resetPadsToTemplate();
-    seekIdx = -1; seekPos = 0; drawSeek();
+    panelPos = 0;
     pads.forEach((_, i) => drawPad(i));
     drawPanel();
     await loadAll();
@@ -1393,7 +1332,7 @@
     if (typeof loadRhythm === 'function') { stopRhythm(); loadRhythm(); } // リズムもプロファイルごと
   }
   renderProfiles();
-  drawSeek();
+  window.addEventListener('resize', () => drawPanel());
 
 
   // ---------- リズム（自動演奏） ----------
@@ -1410,6 +1349,7 @@
     shuffle:{ name: 'はねるリズム', bpm: 110, rows: ['x.....x.x.......', '....x.......x...', 'x..x.xx..x.xx..x', '................'] },
     empty:  { name: '空っぽ（自分で作る）', bpm: 100, rows: ['................', '................', '................', '................'] },
   };
+  const MAX_ROWS = 8;
   const rowKeys = () => tmpl().rhythm.rows; // テンプレートごとの、キック・スネア・ハイハット・拍手にあたるキー
   const rhythmLsKey = () => 'kbd-sampler-rhythm' + (curProf ? '|' + curProf : '');
   function presetState(id) {
@@ -1448,7 +1388,8 @@
     rui.preset.value = PRESETS[rs.preset] ? rs.preset : 'custom';
     rui.bpm.value = rs.bpm; rui.bpmV.textContent = rs.bpm;
     rui.grid.innerHTML = '';
-    cellEls = [];
+    cellEls = []; rShown = -1;
+    $('rAdd').disabled = rs.rows.length >= MAX_ROWS;
     rs.rows.forEach((row, r) => {
       const el = document.createElement('div'); el.className = 'rrow';
       const i0 = codeToIndex[row.code];
@@ -1480,6 +1421,16 @@
         });
         el.appendChild(b); rowCells.push(b);
       }
+      const del = document.createElement('button');
+      del.className = 'rdel'; del.textContent = '×'; del.title = 'この楽器（行）を消す';
+      del.setAttribute('aria-label', (r + 1) + '行目を消す');
+      del.disabled = rs.rows.length <= 1;
+      del.addEventListener('click', () => {
+        if (rs.rows.length <= 1) return;
+        rs.rows.splice(r, 1);
+        renderRhythm(); saveRhythm();
+      });
+      el.appendChild(del);
       cellEls.push(rowCells);
       rui.grid.appendChild(el);
     });
@@ -1493,12 +1444,29 @@
   rui.preset.addEventListener('change', () => {
     const id = rui.preset.value;
     if (PRESETS[id]) {
-      const keep = rs.rows.map(r => r.code); // 自分で選んだキーはそのまま
-      rs = presetState(id);
-      rs.rows.forEach((r, k) => { if (keep[k]) r.code = keep[k]; });
+      // 今の行（楽器）はそのまま残し、キック・スネア・ハイハット・拍手のキーの行にパターンを入れる。
+      // その楽器の行がなければ、下に足す。ほかの行は空にする。
+      const roles = rowKeys(), pr = PRESETS[id];
+      const rows = rs.rows.map(r => ({ code: r.code, cells: Array(STEPS).fill(false) }));
+      roles.forEach((code, k) => {
+        const hit = pat(pr.rows[k]);
+        const row = rows.find(r => r.code === code);
+        if (row) row.cells = hit;
+        else if (hit.some(Boolean) && rows.length < MAX_ROWS) rows.push({ code, cells: hit });
+      });
+      rs = { preset: id, bpm: pr.bpm, rows };
       renderRhythm(); saveRhythm();
     }
     rui.preset.blur();
+  });
+  // 楽器（行）を足す：まだ使っていない、音の入っているキーを選んでおく
+  $('rAdd').addEventListener('click', () => {
+    if (rs.rows.length >= MAX_ROWS) return;
+    const used = new Set(rs.rows.map(r => r.code));
+    const i = pads.findIndex((p, k) => p.buffer && !used.has(CODES[k]));
+    rs.rows.push({ code: CODES[i >= 0 ? i : 0], cells: Array(STEPS).fill(false) });
+    renderRhythm(); saveRhythm();
+    $('rAdd').blur();
   });
   rui.bpm.addEventListener('input', () => { rs.bpm = +rui.bpm.value; rui.bpmV.textContent = rs.bpm; saveRhythm(); });
 
@@ -1608,7 +1576,7 @@
 
   // テスト用に中を見られるようにしておく
   window.__sampler = { pads, voices, ctx, play, stopAll, select: i => select(i), LABELS, CODES,
-    profiles: () => profiles, curProf: () => curProf, seekIdx: () => seekIdx, rhythm: () => ({ on: rOn, rs, step: rShown }) };
+    profiles: () => profiles, curProf: () => curProf, panelPos: () => panelPos, rhythm: () => ({ on: rOn, rs, step: rShown }) };
 })();
 </script>
 </body>
