@@ -257,7 +257,7 @@
     .profbar { padding-top: 8px; gap: 6px; }
     .profbar > label { display: none; }
     .profbar select { flex: 1 1 100%; }
-    #profBtns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; width: 100%; }
+    #profBtns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; width: 100%; }
     #profBtns[hidden] { display: none; }
     #profBtns button { padding: 8px 4px; font-size: 13px; white-space: nowrap; }
     .profbar .inline { width: 100%; }
@@ -308,6 +308,9 @@
     <button id="profCopy">複製する</button>
     <button id="profRename">名前を変える</button>
     <button id="profDel">消す</button>
+    <button id="profExport" title="今のプロファイル（音・設定・リズム）を1つのファイルに書き出します">書き出す</button>
+    <button id="profImport" title="書き出したファイルを読みこんで、新しいプロファイルとして追加します">読みこむ</button>
+    <input type="file" id="profFile" accept=".json,application/json,text/plain,application/octet-stream" hidden>
   </span>
   <span class="inline" id="profForm" hidden>
     <input type="text" id="profName" maxlength="20" placeholder="プロファイルの名前">
@@ -422,6 +425,7 @@
   <b>シークバー</b>：キーボードのすぐ下の設定欄の波形が、シークバーを兼ねています。白い線が今の位置で、右上に時間が出ます。波形をクリック（指でなぞって離す）すると、その位置から鳴らします。曲キー（3秒より長い音）を押すと、その曲の設定に自動で切り替わります。<br>
   <b>モード</b>：上の「通常・トラックメイク・イベント」で画面を切り替えます。<b>トラックメイク</b>はリズムがキーボードのすぐ下に来て、「● 打ちこみ」をオンにしてリズムを鳴らしながらキーを叩くと、いちばん近いマスに書きこまれます（ない楽器は行が自動で増えます）。メトロノームも使えます。<b>イベント</b>は本番用で、パッドが大きくなり、設定やリズムなど本番でいじらない部分を隠します。今鳴っている曲と残り時間が大きく出て、「フェードアウト」（<kbd>BackSpace</kbd>）でなめらかに止められます。画面が暗くならないようにし、うっかり音を入れ替えないようにファイルのドロップも止めます。<br>
   <b>プロファイル</b>：音とキーの設定をまとめて「プロファイル」として保存できます。上の「プロファイル」で切り替えます。「新しく作る」では最初の構成（いつもの・ドラムセット・ピアノ・効果音セット・乗り物セット・空っぽ）を選べます。「複製する」は今の内容をコピーします。「元の音に戻す」は、そのプロファイルの最初の構成の音に戻します。<br>
+  <b>ほかの端末で使う</b>：プロファイルの「書き出す」で、音・設定・リズムを1つのファイル（.sampler.json）にまとめて保存できます。ほかの端末（スマホなど）でそのファイルを「読みこむ」と、新しいプロファイルとして追加されます。ファイルはメール・AirDrop・クラウドなどで送ってください。<br>
   <b>設定は自動で保存</b>されます（このブラウザの中だけ）。次に開いたときもそのまま使えます。<kbd>Esc</kbd> でパッドの音を全部止めます。
 </details>
 
@@ -1816,6 +1820,123 @@
   window.addEventListener('resize', () => drawPanel());
 
 
+  // ---------- プロファイルの書き出し・読みこみ（ほかの端末で使うため） ----------
+  const EXPORT_KIND = 'kbd-sampler-profile', EXPORT_VER = 1;
+  const MAX_IMPORT = 100 * 1024 * 1024; // 読みこめるファイルの大きさの上限（100MB。スマホのメモリが足りなくならないように）
+  const blobToBase64 = blob => new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => { const u = String(r.result); res(u.slice(u.indexOf(',') + 1)); };
+    r.onerror = () => rej(r.error);
+    r.readAsDataURL(blob);
+  });
+  function base64ToBlob(b64, type) {
+    const bin = atob(b64), n = bin.length, u8 = new Uint8Array(n);
+    for (let i = 0; i < n; i++) u8[i] = bin.charCodeAt(i);
+    return new Blob([u8], { type: type || 'application/octet-stream' });
+  }
+  const fmtSize = n => n >= 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(n / 1024)) + 'KB';
+  const safeFileName = s => (s || 'プロファイル').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 40);
+  let exportUrl = null;
+  $('profExport').addEventListener('click', async () => {
+    $('profExport').blur();
+    if (padsLoading) { setMsg('プロファイルを読みこみ中です。少し待ってから、もう一度押してください。', true); return; }
+    try {
+      await flushSaves();
+      setMsg('書き出しています…');
+      const out = { kind: EXPORT_KIND, version: EXPORT_VER, exportedAt: new Date().toISOString(), name: curProfName(), tmpl: curProfTmpl(), rhythm: rs, pads: {} };
+      let nAudio = 0;
+      for (let i = 0; i < pads.length; i++) {
+        const p = pads[i];
+        const rec = { name: p.name, vol: p.vol, pitch: p.pitch, mode: p.mode, start: p.start, end: p.end };
+        if (p.blob) { rec.audio = { type: p.blob.type || '', data: await blobToBase64(p.blob) }; nAudio++; }
+        out.pads[CODES[i]] = rec;
+      }
+      const file = new Blob([JSON.stringify(out)], { type: 'application/json' });
+      if (file.size > MAX_IMPORT) throw new Error('too big');
+      if (exportUrl) URL.revokeObjectURL(exportUrl);
+      exportUrl = URL.createObjectURL(file);
+      const fname = safeFileName(out.name) + '.sampler.json';
+      const box = $('take'); box.innerHTML = '';
+      if (window.self !== window.top) {
+        const note = document.createElement('div'); note.className = 'msg';
+        note.textContent = 'この表示の中ではファイルに保存できません。index.html をダウンロードしてブラウザで開くか、GitHub のページで書き出してください。';
+        box.append(note);
+      } else {
+        const a = document.createElement('a'); a.href = exportUrl; a.download = fname;
+        a.textContent = '↓ 「' + out.name + '」をファイルで保存（' + fname + '、' + fmtSize(file.size) + '）';
+        const close = document.createElement('button'); close.textContent = '閉じる'; close.style.marginLeft = '10px';
+        close.addEventListener('click', () => { box.innerHTML = ''; });
+        box.append(a, close);
+      }
+      setMsg('書き出しの準備ができました。上のリンクを押すと保存されます（自分で入れた音 ' + nAudio + ' 個をふくむ）。');
+      diag.info('書き出し', { tmpl: out.tmpl, audio: nAudio, size: file.size });
+    } catch (e) {
+      setMsg(e && e.message === 'too big' ? '書き出せませんでした：音のファイルが大きすぎます（合計100MBまで）。長い曲をいくつか外してください。' : '書き出せませんでした。', true);
+      diag.error('書き出しに失敗', String(e && e.message || e));
+    }
+  });
+  $('profImport').addEventListener('click', () => { $('profImport').blur(); $('profFile').value = ''; $('profFile').click(); });
+  $('profFile').addEventListener('change', async () => {
+    const f = $('profFile').files && $('profFile').files[0];
+    if (!f) return;
+    try {
+      if (f.size > MAX_IMPORT) throw new Error('ファイルが大きすぎます（' + fmtSize(f.size) + '）');
+      setMsg('読みこんでいます…');
+      let data;
+      try { data = JSON.parse(await f.text()); } catch (_) { throw new Error('このサンプラーで書き出したファイルではないようです'); }
+      if (!data || data.kind !== EXPORT_KIND || typeof data.pads !== 'object' || !data.pads) throw new Error('このサンプラーで書き出したファイルではないようです');
+      if (+data.version > EXPORT_VER) throw new Error('新しい版のサンプラーで書き出したファイルです。ページを最新にしてください');
+      const tmplId = typeof data.tmpl === 'string' && Object.prototype.hasOwnProperty.call(TEMPLATES, data.tmpl) ? data.tmpl : 'standard';
+      const num = (x, lo, hi, def) => (typeof x === 'number' && isFinite(x) ? Math.min(hi, Math.max(lo, x)) : def);
+      const MODES_OK = ['oneshot', 'gate', 'loop', 'toggle'];
+      const rows = [];
+      let nAudio = 0, nBad = 0;
+      for (const code of CODES) {
+        const v = data.pads[code];
+        if (!v || typeof v !== 'object') continue;
+        let blob = null;
+        if (v.audio && typeof v.audio.data === 'string' && v.audio.data.length) {
+          const type = typeof v.audio.type === 'string' && /^(audio|video)\/[\w.+-]+(;.*)?$/.test(v.audio.type) ? v.audio.type : 'audio/wav';
+          try { blob = base64ToBlob(v.audio.data, type); nAudio++; } catch (_) { nBad++; }
+        }
+        rows.push([code, {
+          name: typeof v.name === 'string' ? v.name.slice(0, 20) : '',
+          vol: num(v.vol, 0, 1.5, 1), pitch: Math.round(num(v.pitch, -12, 12, 0)),
+          mode: MODES_OK.includes(v.mode) ? v.mode : 'oneshot',
+          start: Math.min(num(v.start, 0, 1, 0), num(v.end, 0, 1, 1)), end: Math.max(num(v.start, 0, 1, 0), num(v.end, 0, 1, 1)), blob,
+        }]);
+      }
+      // 名前が同じプロファイルがあれば、後ろに番号をつける
+      let name = (typeof data.name === 'string' && data.name.trim() ? data.name.trim() : '読みこんだプロファイル').slice(0, 20);
+      if (name.length > 16 && profiles.some(x => x.name === name)) name = name.slice(0, 16);
+      if (profiles.some(x => x.name === name)) { let k = 2; while (profiles.some(x => x.name === name + '（' + k + '）')) k++; name = name + '（' + k + '）'; }
+      const id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      const d = await db();
+      await new Promise((res, rej) => {
+        const tx = d.transaction(STORE, 'readwrite');
+        const st = tx.objectStore(STORE);
+        for (const [code, rec] of rows) st.put(rec, keyFor(id, code));
+        tx.oncomplete = res;
+        tx.onabort = () => { const er = tx.error; rej(new Error(er && er.name === 'QuotaExceededError' ? 'この端末の空き容量が足りません' : '保存できませんでした（空き容量が足りないかもしれません）')); };
+      });
+      const r0 = data.rhythm;
+      if (r0 && typeof r0 === 'object' && Array.isArray(r0.rows)) {
+        const rr = { preset: typeof r0.preset === 'string' ? r0.preset.slice(0, 20) : 'custom', bpm: r0.bpm, vol: r0.vol,
+          rows: r0.rows.filter(x => x && typeof x === 'object' && typeof x.code === 'string' && CODES.includes(x.code)).slice(0, MAX_ROWS)
+            .map(x => ({ code: x.code, vol: x.vol, cells: Array.from({ length: STEPS }, (_, n) => !!(Array.isArray(x.cells) && x.cells[n])) })) };
+        if (rr.rows.length) { try { localStorage.setItem('kbd-sampler-rhythm|' + id, JSON.stringify(rr)); } catch (_) { diag.warn('リズムを保存できませんでした'); } }
+      }
+      profiles.push({ id, name, tmpl: tmplId });
+      saveProfiles();
+      diag.info('読みこみ', { tmpl: tmplId, pads: rows.length, audio: nAudio, size: f.size });
+      if (!(await switchProfile(id))) return;
+      setMsg('「' + name + '」を読みこみました（自分で入れた音 ' + nAudio + ' 個' + (nBad ? '。こわれていて読めなかった音 ' + nBad + ' 個' : '') + '）。', nBad > 0);
+    } catch (e) {
+      setMsg('読みこめませんでした：' + (e && e.message || e), true);
+      diag.warn('読みこみに失敗', String(e && e.message || e));
+    }
+  });
+
   // ---------- リズム（自動演奏） ----------
   rhythmReady = true;
   // 16マス＝1小節。1マスは16分音符。ctx の時計を使って少し先まで予約して鳴らすので、タイミングがずれにくい。
@@ -1846,11 +1967,11 @@
       const v = JSON.parse(localStorage.getItem(rhythmLsKey()) || 'null');
       if (v && Array.isArray(v.rows) && v.rows.length) {
         rs = {
-          preset: typeof v.preset === 'string' ? v.preset : 'custom',
+          preset: typeof v.preset === 'string' && Object.prototype.hasOwnProperty.call(PRESETS, v.preset) ? v.preset : 'custom',
           bpm: Math.min(200, Math.max(60, +v.bpm || 100)),
           vol: volOf(v.vol),
-          rows: v.rows.slice(0, 8).map((r, k) => ({
-            code: codeToIndex[r.code] !== undefined ? r.code : rowKeys()[k % rowKeys().length],
+          rows: v.rows.filter(r => r && typeof r === 'object').slice(0, 8).map((r, k) => ({
+            code: typeof r.code === 'string' && CODES.includes(r.code) ? r.code : rowKeys()[k % rowKeys().length],
             vol: volOf(r.vol),
             cells: Array.from({ length: STEPS }, (_, n) => !!(r.cells && r.cells[n])),
           })),
