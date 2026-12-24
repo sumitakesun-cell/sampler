@@ -917,7 +917,8 @@
     standard: {
       name: 'いつもの（ドラム・音階・効果音いろいろ）',
       def: DEF,
-      rhythm: { preset: 'eight', rows: ['KeyZ', 'KeyX', 'KeyC', 'KeyA'] },
+      rhythm: { preset: 'eight', rows: ['KeyZ', 'KeyX', 'KeyC', 'KeyA'],
+        more: { ohat: 'KeyV', tomH: 'KeyD', tomL: 'KeyS', crash: 'KeyR', ride: 'KeyR', perc: 'KeyG', shaker: 'KeyP', rim: 'KeyF', congaH: 'KeyJ', congaL: 'KeyK', bass: 'KeyQ', wood: 'KeyL', snap: 'KeyH' } },
     },
     drums: {
       name: 'ドラムセット（太鼓・シンバルだけ）',
@@ -959,7 +960,8 @@
         'N': { name: '低いドーン',       make: () => DEF['O'].make() },
         'M': { name: '上がる音',         make: () => DEF['M'].make() },
       },
-      rhythm: { preset: 'eight', rows: ['KeyZ', 'KeyA', 'KeyQ', 'KeyF'] },
+      rhythm: { preset: 'eight', rows: ['KeyZ', 'KeyA', 'KeyQ', 'KeyF'],
+        more: { ohat: 'KeyR', tomH: 'Digit2', tomL: 'Digit5', crash: 'KeyI', ride: 'KeyU', perc: 'KeyP', shaker: 'KeyT', rim: 'KeyH', congaH: 'Digit7', congaL: 'Digit8', bass: 'KeyX', wood: 'KeyL', snap: 'KeyJ', tamb: 'KeyY' } },
     },
     piano: {
       name: 'ピアノ（ドレミの音階と和音）',
@@ -976,22 +978,26 @@
         [...'1234567890'].forEach((k, n) => { o[k] = { name: ch[n][0], make: () => chord(ch[n][1]) }; });
         return o;
       })(),
-      rhythm: { preset: 'empty', rows: ['KeyZ', 'KeyC', 'KeyB', 'KeyA'] },
+      rhythm: { preset: 'empty', rows: ['KeyZ', 'KeyC', 'KeyB', 'KeyA'],
+        more: { ohat: 'KeyD', tomH: 'KeyG', tomL: 'KeyQ', crash: 'Digit1', bass: 'KeyQ' } }, // ドミソの音だけで、にごらないように
     },
     sfx: {
       name: '効果音セット（クイズ・ゲーム・身のまわり）',
       def: SFX_LEVELED,
-      rhythm: { preset: 'four', rows: ['KeyN', 'Digit0', 'KeyA', 'KeyG'] }, // 木魚・ポン・時計・水滴
+      rhythm: { preset: 'four', rows: ['KeyN', 'Digit0', 'KeyA', 'KeyG'], // 木魚・ポン・時計・水滴
+        more: { ohat: 'KeyH', tomH: 'KeyK', tomL: 'KeyF', perc: 'KeyB', rim: 'KeyJ', bass: 'Digit8', wood: 'KeyB' } },
     },
     vehicle: {
       name: '乗り物セット（電車・自動車・飛行機）',
       def: VEH_LEVELED,
-      rhythm: { preset: 'eight', rows: ['KeyI', 'KeyR', 'KeyY', 'KeyV'] }, // バタン・クラクション・ウインカー・停車ボタン
+      rhythm: { preset: 'eight', rows: ['KeyI', 'KeyR', 'KeyY', 'KeyV'], // バタン・クラクション・ウインカー・停車ボタン
+        more: { ohat: 'Digit8', perc: 'KeyX', tomH: 'KeyC', rim: 'Digit9' } },
     },
     empty: {
       name: '空っぽ（自分の音を入れていく）',
       def: Object.fromEntries(LABELS.map(k => [k, { name: '', make: () => null }])),
-      rhythm: { preset: 'empty', rows: ['KeyZ', 'KeyX', 'KeyC', 'KeyA'] },
+      rhythm: { preset: 'empty', rows: ['KeyZ', 'KeyX', 'KeyC', 'KeyA'],
+        more: { ohat: 'KeyV', tomH: 'KeyD', tomL: 'KeyS', crash: 'KeyR', ride: 'KeyR', perc: 'KeyG', shaker: 'KeyP', rim: 'KeyF', congaH: 'KeyJ', congaL: 'KeyK', bass: 'KeyQ', wood: 'KeyL', snap: 'KeyH' } },
     },
   };
   let curTmplId = 'standard'; // 今のプロファイルのテンプレート（プロファイルを読みこんだあとで決まる）
@@ -1943,21 +1949,66 @@
   // 16マス＝1小節。1マスは16分音符。ctx の時計を使って少し先まで予約して鳴らすので、タイミングがずれにくい。
   const STEPS = 16;
   const pat = str => [...str].map(ch => ch === 'x');
+  // パターン：楽器の役わり（kick=キック、snare=スネア、hat=ハイハット、clap=拍手、ohat=オープンハット、tomH/tomL=タム高/低、
+  // crash=シンバル、ride=ライド、perc=カウベル、shaker=シェイカー、rim=リム、congaH/congaL=コンガ高/低、bass=ベース、wood=ウッドブロック、
+  // snap=指パッチン、tamb=タンバリン）ごとに16マスを書く。どのキーで鳴らすかは、プロファイルの最初の構成ごとに決まっている。
+  // 最初の4つ（キック・スネア・ハイハット・拍手）はいつも行を出し、ほかは、その構成にその楽器があるときだけ行を足す（8行まで）。
   const PRESETS = {
-    eight:  { name: '8ビート',      bpm: 100, rows: ['x.......x.x.....', '....x.......x...', 'x.x.x.x.x.x.x.x.', '................'] },
-    four:   { name: '4つ打ち',      bpm: 124, rows: ['x...x...x...x...', '................', '..x...x...x...x.', '....x.......x...'] },
-    hiphop: { name: 'ヒップホップ', bpm: 90,  rows: ['x......x.x......', '....x.......x...', 'x.x.x.x.x.x.x.x.', '............x...'] },
-    sixteen:{ name: '16ビート',     bpm: 96,  rows: ['x.....x...x.....', '....x.......x..x', 'xxxxxxxxxxxxxxxx', '................'] },
-    dembow: { name: 'レゲトン風',   bpm: 96,  rows: ['x...x...x...x...', '...x..x....x..x.', '................', '................'] },
-    shuffle:{ name: 'はねるリズム', bpm: 110, rows: ['x.....x.x.......', '....x.......x...', 'x..x.xx..x.xx..x', '................'] },
-    empty:  { name: '空っぽ（自分で作る）', bpm: 100, rows: ['................', '................', '................', '................'] },
+    eight:  { name: '8ビート', bpm: 100, rows: { kick: 'x.......x.x.....', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.' } },
+    four:   { name: '4つ打ち', bpm: 124, rows: { kick: 'x...x...x...x...', hat: '..x...x...x...x.', clap: '....x.......x...' } },
+    hiphop: { name: 'ヒップホップ', bpm: 90, rows: { kick: 'x......x.x......', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.', clap: '............x...' } },
+    sixteen:{ name: '16ビート', bpm: 96, rows: { kick: 'x.....x...x.....', snare: '....x.......x..x', hat: 'xxxxxxxxxxxxxxxx' } },
+    dembow: { name: 'レゲトン風', bpm: 96, rows: { kick: 'x...x...x...x...', snare: '...x..x....x..x.' } },
+    shuffle:{ name: 'はねるリズム', bpm: 110, rows: { kick: 'x.....x.x.......', snare: '....x.......x...', hat: 'x..x.xx..x.xx..x' } },
+    // ここから、楽器が多いパターン
+    rock:   { group: 'many', name: 'ロック（5種類）', bpm: 120, rows: { kick: 'x.......x.x.....', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.', crash: 'x...............', tomL: '...........x.xx.' } },
+    funk:   { group: 'many', name: 'ファンク（6種類）', bpm: 104, rows: { kick: 'x.x...x...x..x..', snare: '....x..x.x..x...', hat: 'x.xxx.xxx.xxx.x.', ohat: '......x.......x.', rim: '...x.......x....', perc: 'x.......x.......' } },
+    disco:  { group: 'many', name: 'ディスコ（6種類）', bpm: 118, rows: { kick: 'x...x...x...x...', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.', clap: '....x.......x...', ohat: '..x...x...x...x.', shaker: '.x.x.x.x.x.x.x.x' } },
+    house:  { group: 'many', name: 'ハウス（6種類）', bpm: 126, rows: { kick: 'x...x...x...x...', hat: 'x.x.x.x.x.x.x.x.', clap: '....x.......x...', ohat: '..x...x...x...x.', shaker: 'xxxxxxxxxxxxxxxx', perc: '.......x.......x' } },
+    samba:  { group: 'many', name: 'サンバ（7種類）', bpm: 100, rows: { kick: 'x...x...x...x...', hat: 'xxxxxxxxxxxxxxxx', clap: '...x.......x....', rim: 'x..x..x...x..x..', congaH: '..x...x...x...x.', congaL: 'x....x.......x..', tamb: '.x.x.x.x.x.x.x.x' } },
+    bossa:  { group: 'many', name: 'ボサノバ（6種類）', bpm: 130, rows: { kick: 'x..xx..xx..xx..x', hat: 'x.x.x.x.x.x.x.x.', rim: 'x..x..x...x..x..', shaker: 'xxxxxxxxxxxxxxxx', bass: 'x.......x.......', ride: '..x.......x.....' } },
+    trap:   { group: 'many', name: 'トラップ（6種類）', bpm: 140, rows: { kick: 'x......x..x.....', snare: '........x.......', hat: 'x.x.x.xxx.x.xxxx', clap: '........x.......', ohat: '.......x........', bass: 'x......x..x.....' } },
+    dnb:    { group: 'many', name: 'ドラムンベース（5種類）', bpm: 172, rows: { kick: 'x.........x.....', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.', ohat: '.......x.......x', ride: '..x...x...x...x.' } },
+    march:  { group: 'many', name: 'マーチ（5種類）', bpm: 112, rows: { kick: 'x.......x.......', snare: 'x.xxx.x.x.xxx.x.', hat: '....x.......x...', crash: 'x...............', tomL: '....x.......x...' } },
+    festival:{ group: 'many', name: 'お祭り・タム回し（7種類）', bpm: 116, rows: { kick: 'x...x...x...x...', snare: '....x.......x...', clap: '..x...x...x...x.', tomH: 'x.x.x.x.........', tomL: '........x.x.x.x.', crash: 'x...............', wood: '.x.x.x.x.x.x.x.x' } },
+    full:   { group: 'many', name: '全部のせ（8種類）', bpm: 108, rows: { kick: 'x.....x.x.......', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.', clap: '....x.......x...', ohat: '..............x.', tomH: '..........x.x...', tomL: '...........x.x..', crash: 'x...............' } },
+    empty:  { name: '空っぽ（自分で作る）', bpm: 100, rows: {} },
   };
+  const BASE_ROLES = ['kick', 'snare', 'hat', 'clap'];
   const MAX_ROWS = 8;
   const rowKeys = () => tmpl().rhythm.rows; // テンプレートごとの、キック・スネア・ハイハット・拍手にあたるキー
   const rhythmLsKey = () => 'kbd-sampler-rhythm' + (curProf ? '|' + curProf : '');
+  // 役わり → その構成で鳴らすキー（なければ null）
+  // その構成にない楽器は、近い楽器で代わりに鳴らす
+  const ROLE_FALLBACK = { tamb: ['shaker', 'hat'], ride: ['crash', 'ohat', 'hat'], wood: ['rim', 'perc'], congaH: ['tomH'], congaL: ['tomL'],
+    snap: ['clap'], perc: ['wood', 'rim'], shaker: ['hat'], ohat: ['hat'], crash: ['ohat'], bass: ['kick'], rim: ['snare'], tomH: ['congaH'], tomL: ['congaL'] };
+  function roleCode(role, depth = 0) {
+    const k = BASE_ROLES.indexOf(role), t = tmpl().rhythm;
+    if (k >= 0) return t.rows[k];
+    if (t.more && Object.prototype.hasOwnProperty.call(t.more, role)) return t.more[role];
+    if (depth < 2) for (const alt of ROLE_FALLBACK[role] || []) { const c = roleCode(alt, depth + 1); if (c) return c; }
+    return null;
+  }
+  // パターンを行に入れる。rows（今の行）があれば、その行と音量は残して中身だけ入れかえる
+  function applyPreset(pr, rows) {
+    for (const r of rows) r.cells = Array(STEPS).fill(false);
+    let missing = 0;
+    for (const [role, str] of Object.entries(pr.rows)) {
+      const code = roleCode(role), hit = pat(str);
+      if (!code || !hit.some(Boolean)) continue;
+      const row = rows.find(r => r.code === code);
+      if (row) row.cells = row.cells.map((v, n) => v || hit[n]); // 同じキーに2つの役わりが来たら、合わせる
+      else if (rows.length < MAX_ROWS) rows.push({ code, vol: 1, cells: hit });
+      else missing++;
+    }
+    return missing;
+  }
   function presetState(id) {
-    const pr = PRESETS[id];
-    return { preset: id, bpm: pr.bpm, vol: 1, rows: rowKeys().map((code, r) => ({ code, vol: 1, cells: pat(pr.rows[r]) })) };
+    const pr = PRESETS[id] || PRESETS.empty;
+    const rows = [];
+    for (const role of BASE_ROLES) { const c = roleCode(role); if (c && !rows.some(r => r.code === c)) rows.push({ code: c, vol: 1, cells: [] }); }
+    applyPreset(pr, rows);
+    return { preset: PRESETS[id] ? id : 'empty', bpm: pr.bpm, vol: 1, rows };
   }
   let rs = presetState(tmpl().rhythm.preset);
   // 音量（0〜1.5）。前の版で保存したものには音量がないので 1（100%）にする
@@ -1984,8 +2035,14 @@
   function saveRhythm() { if (padsLoading) return; try { localStorage.setItem(rhythmLsKey(), JSON.stringify(rs)); } catch (_) {} }
 
   const rui = { play: $('rPlay'), preset: $('rPreset'), bpm: $('rBpm'), bpmV: $('rBpmV'), grid: $('rGrid') };
-  for (const [id, pr] of Object.entries(PRESETS)) {
-    const o = document.createElement('option'); o.value = id; o.textContent = pr.name; rui.preset.appendChild(o);
+  { // 「いつものパターン」と「楽器が多いパターン」に分けて並べる
+    const groups = { base: document.createElement('optgroup'), many: document.createElement('optgroup') };
+    groups.base.label = 'いつものパターン'; groups.many.label = '楽器が多いパターン';
+    for (const [id, pr] of Object.entries(PRESETS)) {
+      const o = document.createElement('option'); o.value = id; o.textContent = pr.name;
+      groups[pr.group === 'many' ? 'many' : 'base'].appendChild(o);
+    }
+    rui.preset.append(groups.base, groups.many);
   }
   const customOpt = document.createElement('option'); customOpt.value = 'custom'; customOpt.textContent = '自分で作ったリズム';
   rui.preset.appendChild(customOpt);
@@ -2068,16 +2125,17 @@
     if (PRESETS[id]) {
       // 今の行（楽器）はそのまま残し、キック・スネア・ハイハット・拍手のキーの行にパターンを入れる。
       // その楽器の行がなければ、下に足す。ほかの行は空にする。
-      const roles = rowKeys(), pr = PRESETS[id];
-      const rows = rs.rows.map(r => ({ code: r.code, vol: volOf(r.vol), cells: Array(STEPS).fill(false) }));
-      roles.forEach((code, k) => {
-        const hit = pat(pr.rows[k]);
-        const row = rows.find(r => r.code === code);
-        if (row) row.cells = hit;
-        else if (hit.some(Boolean) && rows.length < MAX_ROWS) rows.push({ code, vol: 1, cells: hit });
-      });
+      // 行の作り直し：キック・スネア・ハイハット・拍手の行と、新しいパターンで使う行を先に。前の行は、空きがあれば残す（音量もそのまま）
+      const pr = PRESETS[id];
+      const oldVol = new Map(rs.rows.map(r => [r.code, volOf(r.vol)]));
+      const rows = [];
+      for (const role of BASE_ROLES) { const c = roleCode(role); if (c && !rows.some(r => r.code === c)) rows.push({ code: c, vol: 1, cells: [] }); }
+      const missing = applyPreset(pr, rows);
+      for (const r of rs.rows) if (rows.length < MAX_ROWS && !rows.some(x => x.code === r.code)) rows.push({ code: r.code, vol: 1, cells: Array(STEPS).fill(false) });
+      for (const r of rows) if (oldVol.has(r.code)) r.vol = oldVol.get(r.code);
       rs = { preset: id, bpm: pr.bpm, vol: volOf(rs.vol), rows }; // 音量はそのまま
       renderRhythm(); saveRhythm();
+      if (missing) setMsg('行が8つでいっぱいなので、パターンの一部の楽器を入れられませんでした。');
     }
     rui.preset.blur();
   });
