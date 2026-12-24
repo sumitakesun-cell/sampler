@@ -425,6 +425,7 @@
   <b>シークバー</b>：キーボードのすぐ下の設定欄の波形が、シークバーを兼ねています。白い線が今の位置で、右上に時間が出ます。波形をクリック（指でなぞって離す）すると、その位置から鳴らします。曲キー（3秒より長い音）を押すと、その曲の設定に自動で切り替わります。<br>
   <b>モード</b>：上の「通常・トラックメイク・イベント」で画面を切り替えます。<b>トラックメイク</b>はリズムがキーボードのすぐ下に来て、「● 打ちこみ」をオンにしてリズムを鳴らしながらキーを叩くと、いちばん近いマスに書きこまれます（ない楽器は行が自動で増えます）。メトロノームも使えます。<b>イベント</b>は本番用で、パッドが大きくなり、設定やリズムなど本番でいじらない部分を隠します。今鳴っている曲と残り時間が大きく出て、「フェードアウト」（<kbd>BackSpace</kbd>）でなめらかに止められます。画面が暗くならないようにし、うっかり音を入れ替えないようにファイルのドロップも止めます。<br>
   <b>プロファイル</b>：音とキーの設定をまとめて「プロファイル」として保存できます。上の「プロファイル」で切り替えます。「新しく作る」では最初の構成（いつもの・ドラムセット・ピアノ・効果音セット・乗り物セット・空っぽ）を選べます。「複製する」は今の内容をコピーします。「元の音に戻す」は、そのプロファイルの最初の構成の音に戻します。<br>
+  <b>ネットなしで使う</b>：一度ネットにつながった状態で開くと、次からはネットがなくても使えます（スマホはホーム画面に追加しておくと便利です）。音や設定は端末の中に保存されています。<br>
   <b>ほかの端末で使う</b>：プロファイルの「書き出す」で、音・設定・リズムを1つのファイル（.sampler.json）にまとめて保存できます。ほかの端末（スマホなど）でそのファイルを「読みこむ」と、新しいプロファイルとして追加されます。ファイルはメール・AirDrop・クラウドなどで送ってください。<br>
   <b>設定は自動で保存</b>されます（このブラウザの中だけ）。次に開いたときもそのまま使えます。<kbd>Esc</kbd> でパッドの音を全部止めます。
 </details>
@@ -2401,6 +2402,22 @@
     drawPanel();
     padsLoading = false;
   });
+  // ---------- オフライン対応 ----------
+  // 一度ネットで開けば、次からはネットがなくても使えるようにする（GitHub のページなど https のときだけ）
+  if ('serviceWorker' in navigator && window.self === window.top && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.register('sw.js').then(
+      r => diag.info('オフライン準備', { scope: r.scope.replace(location.origin, '') }),
+      e => diag.warn('オフライン準備に失敗', String(e && e.message || e)));
+  }
+  const showNet = () => {
+    if (navigator.onLine) return;
+    modeHint.hidden = false;
+    setModeHint('ネットにつながっていません。オフラインで動いています（音・設定・リズムはそのまま使えます）。', 6000);
+    setTimeout(() => { if (appMode === 'normal') modeHint.hidden = true; }, 6100);
+  };
+  window.addEventListener('offline', () => { showNet(); diag.info('オフラインになった'); });
+  window.addEventListener('online', () => diag.info('オンラインに戻った'));
+  if (!navigator.onLine) showNet();
   diag.info('準備完了', { sampleRate: ctx.sampleRate, state: ctx.state, tmpl: curTmplId, profiles: profiles.length });
   $('diagBox').addEventListener('toggle', () => diag.show());
   $('diagClear').addEventListener('click', () => diag.clear());
