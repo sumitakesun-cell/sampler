@@ -505,13 +505,38 @@
   limiter.attack.value = 0.003; limiter.release.value = 0.2;
   master.connect(limiter);
   limiter.connect(ctx.destination);
+  // 音の時計が止まっていないかを見張る（マイクを使ったあとや、ほかのアプリの音が鳴ったあとに、
+  // 「動いている」ことになっているのに音が出なくなることがあるため）
+  let clockSeen = { t: -1, wall: 0 }, kicking = false, runningSince = 0;
+  const resetClock = () => { clockSeen = { t: ctx.currentTime, wall: performance.now() }; };
   function resumeCtx() {
-    if (ctx.state === 'running') return;
+    if (ctx.state === 'closed') return;
+    if (ctx.state === 'running') {
+      // 時計が 0.5 秒以上進んでいなければ、いったん止めて動かし直す
+      const now = performance.now();
+      if (clockSeen.t === ctx.currentTime && now - clockSeen.wall > 500 && now - runningSince > 1000 && !kicking && document.visibilityState === 'visible') {
+        kicking = true;
+        diag.warn('音の時計が止まっていたので、動かし直します', { t: ctx.currentTime });
+        // 指で触った流れの中で、続けて呼ぶ（あとで呼ぶと iPhone が許可しないことがある）
+        try { ctx.suspend(); } catch (_) {}
+        Promise.resolve(ctx.resume()).catch(() => {}).finally(() => { kicking = false; resetClock(); });
+      }
+      if (clockSeen.t !== ctx.currentTime) clockSeen = { t: ctx.currentTime, wall: now };
+      return;
+    }
     const before = ctx.state;
     Promise.resolve(ctx.resume()).then(() => diag.info('音の準備', { before, after: ctx.state }), e => diag.warn('音の準備に失敗', String(e && e.message || e)));
   }
-  // iPhone：マナーモード（消音スイッチ）でも音が出るようにする（Safari 17 以降）
-  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) {}
+  // 止まっている間や、裏にいた間は見張りを休む（動き出した直後に、まちがって動かし直さないように）
+  setInterval(() => { if (ctx.state !== 'running' || clockSeen.t !== ctx.currentTime) resetClock(); }, 250);
+  ctx.addEventListener('statechange', () => { resetClock(); if (ctx.state === 'running') runningSince = performance.now(); diag.info('音の状態', { state: ctx.state }); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { resetClock(); runningSince = performance.now(); } });
+  // 音の使い方（iPhone の Safari 17 以降）。ふだんは「再生」にして、マナーモードでも音が出るようにする。
+  // マイクで録音するときだけ「再生と録音」に切り替え、終わったら戻す（戻さないと、受話口の小さな音になったり、録音が無音になったりする）
+  function setAudioSession(type) {
+    try { if (navigator.audioSession && navigator.audioSession.type !== type) { navigator.audioSession.type = type; diag.info('音の使い方', { type }); } } catch (_) {}
+  }
+  setAudioSession('playback');
   // iPhone は「指をはなしたとき」でないと音の準備ができないことがあるので、そこでも起こす
   for (const ev of ['touchend', 'click', 'keydown']) window.addEventListener(ev, resumeCtx, { passive: true });
 
@@ -1577,44 +1602,74 @@
   // ---------- マイクで録音 ----------
   const micBtn = $('micBtn');
   let mic = null; // { rec, stream, index }
+  let micStarting = false;
   micBtn.addEventListener('click', async () => {
     if (mic) { mic.rec.stop(); return; }
+    if (micStarting) return; // マイクの準備中に2回押しても、マイクを2つ開かないように
+    micStarting = true;
+    try { await startMic(); } finally { micStarting = false; }
+  });
+  async function startMic() {
     resumeCtx();
     if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
       setMsg('このブラウザではマイク録音が使えません。', true); return;
     }
     let stream;
+    setAudioSession('play-and-record');
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     } catch (e) {
+      setAudioSession('playback');
+      diag.warn('マイクが使えませんでした', String(e && e.name || e));
       setMsg(window.self !== window.top
         ? 'この表示の中ではマイクが使えません。index.html をダウンロードして、ブラウザで直接開くと使えます。'
         : 'マイクが使えませんでした。ブラウザのマイクの許可を確かめてください。', true); return;
     }
-    const index = selected;
-    const rec = new MediaRecorder(stream);
+    const index = selected, micProf = curProf;
+    let rec;
+    try { rec = new MediaRecorder(stream); } catch (e) {
+      stream.getTracks().forEach(t => t.stop()); setAudioSession('playback');
+      diag.warn('録音を始められませんでした', String(e && e.message || e));
+      setMsg('録音を始められませんでした。', true); return;
+    }
     const chunks = [];
-    rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
-    rec.onstop = async () => {
+    const t0 = performance.now();
+    // マイクを閉じて、音の使い方を「再生」に戻し、音を動かし直す（録音のあと音が出なくなるのを防ぐ）
+    const endMic = () => {
       stream.getTracks().forEach(t => t.stop());
       mic = null;
       micBtn.textContent = 'マイクで録音';
       micBtn.classList.remove('rec-on');
+      setAudioSession('playback');
+      setTimeout(resumeCtx, 50);
+    };
+    rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    rec.onerror = e => { diag.warn('録音中のエラー', String(e && e.error && e.error.name || e)); };
+    rec.onstop = async () => {
+      endMic();
       const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
+      diag.info('マイク録音おわり', { type: blob.type, size: blob.size, sec: Math.round((performance.now() - t0) / 100) / 10 });
+      if (!blob.size) { setMsg('録音できませんでした（音が入っていません）。マイクの許可を確かめてください。', true); return; }
+      if (curProf !== micProf) { setMsg('録音中にプロファイルが切り替わったので、録音は入れませんでした。', true); return; }
       try {
         await setPadBlob(index, blob, '録音 ' + LABELS[index], true);
-        setMsg(LABELS[index] + ' に録音を入れました。前後の無音は自動で切っています（「はじめ」「おわり」で直せます）。');
-      } catch (e) { setMsg('録音を読み込めませんでした。', true); }
+        // ほとんど無音なら知らせる（マイクがふさがっていた・許可されていないなど）
+        const d = pads[index].buffer.getChannelData(0); let pk = 0; for (let k = 0; k < d.length; k++) pk = Math.max(pk, Math.abs(d[k]));
+        if (pk < 0.003) { setMsg(LABELS[index] + ' に録音を入れましたが、音がほとんど入っていません。マイクの許可や、ほかのアプリがマイクを使っていないかを確かめてください。', true); diag.warn('録音がほぼ無音', { peak: pk }); }
+        else setMsg(LABELS[index] + ' に録音を入れました。前後の無音は自動で切っています（「はじめ」「おわり」で直せます）。');
+      } catch (e) { setMsg('録音を読み込めませんでした。', true); diag.warn('録音を読み込めませんでした', String(e && e.message || e)); }
     };
-    rec.start();
+    try { rec.start(); } catch (e) { endMic(); setMsg('録音を始められませんでした。', true); diag.warn('録音を始められませんでした', String(e && e.message || e)); return; }
+    diag.info('マイク録音はじめ', { type: rec.mimeType || '?', pad: LABELS[index] });
     mic = { rec, stream, index };
     micBtn.textContent = '■ 録音を止める';
     micBtn.classList.add('rec-on');
     setMsg(LABELS[index] + ' に録音中です。終わったら「録音を止める」を押してください。');
-  });
+  }
 
   // ---------- 演奏を録音（WAV） ----------
   const takeBtn = $('takeBtn');
+  let takeAudio = null, takeUrl = null;
   let take = null; // { node, sink, chunks }
   takeBtn.addEventListener('click', () => {
     resumeCtx();
@@ -1626,13 +1681,18 @@
       for (let ch = 0; ch < 2; ch++) chunks[ch].push(new Float32Array(e.inputBuffer.getChannelData(Math.min(ch, e.inputBuffer.numberOfChannels - 1))));
     };
     limiter.connect(node); node.connect(sink); sink.connect(ctx.destination);
-    take = { node, sink, chunks };
+    // 長すぎるとメモリが足りなくなる（スマホでページが落ちる）ので、5分で自動で止める
+    const timer = setTimeout(() => { if (take && take.node === node) { finishTake(); setMsg('演奏の録音は5分までです。自動で止めました。'); } }, 5 * 60 * 1000);
+    take = { node, sink, chunks, timer, t0: performance.now() };
+    diag.info('演奏の録音はじめ', { audio: ctx.state });
     takeBtn.textContent = '■ 録音を止める';
     takeBtn.classList.add('rec-on');
   });
   function finishTake() {
-    const { node, sink, chunks } = take;
+    const { node, sink, chunks, timer, t0 } = take;
     take = null;
+    clearTimeout(timer);
+    diag.info('演奏の録音おわり', { sec: Math.round((performance.now() - t0) / 100) / 10, blocks: chunks[0].length });
     try { limiter.disconnect(node); } catch (_) {}
     node.disconnect(); sink.disconnect();
     node.onaudioprocess = null;
@@ -1643,8 +1703,15 @@
     const d = new Date(), z = n => String(n).padStart(2, '0');
     const fname = `サンプラー録音_${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}.wav`;
     const box = $('take');
+    if (takeAudio) { try { takeAudio.pause(); } catch (_) {} }
+    if (takeUrl) URL.revokeObjectURL(takeUrl);
+    takeUrl = url;
     box.innerHTML = '';
     const audio = document.createElement('audio'); audio.controls = true; audio.src = url;
+    // 録音を聞いたあと、パッドの音が出なくなることがあるので、止まったら音を動かし直す
+    audio.addEventListener('pause', () => setTimeout(resumeCtx, 50));
+    audio.addEventListener('ended', () => setTimeout(resumeCtx, 50));
+    takeAudio = audio;
     const a = document.createElement('a'); a.href = url; a.download = fname; a.textContent = '↓ この録音をWAVファイルで保存（' + fname + '）';
     if (window.self !== window.top) {
       // Claude の画面の中ではファイルを保存できないので、案内だけ出す
@@ -1863,6 +1930,7 @@
       if (exportUrl) URL.revokeObjectURL(exportUrl);
       exportUrl = URL.createObjectURL(file);
       const fname = safeFileName(out.name) + '.sampler.json';
+      if (takeAudio) { try { takeAudio.pause(); } catch (_) {} }
       const box = $('take'); box.innerHTML = '';
       if (window.self !== window.top) {
         const note = document.createElement('div'); note.className = 'msg';
